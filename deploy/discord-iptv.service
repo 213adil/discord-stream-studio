@@ -1,0 +1,22 @@
+[Unit]
+Description=Discord IPTV Go Live Streamer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/discord-iptv-streamer
+ExecStart=/usr/bin/node /opt/discord-iptv-streamer/src/index.js
+Restart=always
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=10
+Environment=NODE_ENV=production
+
+# Sécurité et limites de ressources
+NoNewPrivileges=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

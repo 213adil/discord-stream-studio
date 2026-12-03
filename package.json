@@ -1,0 +1,23 @@
+{
+  "name": "discord-iptv-streamer",
+  "version": "1.0.0",
+  "description": "Streamer IPTV (Xtream Codes / M3U) haute performance vers Discord Go Live via FFmpeg et WebRTC",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/*.test.js",
+    "test:unit": "node --test test/*.test.js",
+    "test:pipeline": "node scripts/test-pipeline.js"
+  },
+  "dependencies": {
+    "@dank074/discord-video-stream": "^7.0.0",
+    "@lng2004/discord.js-selfbot-v13": "latest",
+    "dotenv": "^16.4.7"
+  }
+}

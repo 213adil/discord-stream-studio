@@ -1,0 +1,9 @@
+/* ============================================================================
+ * IPTV Localhost Control Panel — Feuille de styles modulaire (zéro bundler)
+ * ============================================================================ */
+@import url("./css/base.css?v=20261202a");
+@import url("./css/components.css?v=20261202a");
+@import url("./css/player-catalog.css?v=20261202a");
+@import url("./css/panels-modals.css?v=20261202a");
+@import url("./css/media-hubs.css?v=20261202a");
+@import url("./css/stats-remote-responsive.css?v=20261202a");

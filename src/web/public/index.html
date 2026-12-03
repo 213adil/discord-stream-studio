@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07070b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <title>IPTV · Panel de contrôle</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=20261202a" />
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <!-- Fullscreen Login Screen (visible uniquement si authentification activée) -->
+  <div id="loginScreen" class="login-screen hidden">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="15" rx="3" />
+            <polyline points="17 2 12 7 7 2" />
+          </svg>
+        </div>
+        <span class="brand-text">IP<span class="brand-accent">TV</span></span>
+      </div>
+      <h1 class="login-title">Connexion au Panel</h1>
+      <p class="login-sub">Accès protégé par identifiant et mot de passe.</p>
+      <div id="loginError" class="login-error hidden"></div>
+      <form id="loginForm" class="login-form">
+        <label class="field">
+          <span>Nom d'utilisateur</span>
+          <input id="loginUsername" class="text-input" type="text" autocomplete="username" placeholder="admin" required />
+        </label>
+        <label class="field">
+          <span>Mot de passe</span>
+          <input id="loginPassword" class="text-input" type="password" autocomplete="current-password" placeholder="••••••••" required />
+        </label>
+        <button id="loginSubmitBtn" type="submit" class="btn btn-primary full-width">Se connecter</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Mobile topbar -->
+  <header class="mobile-topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="7" width="20" height="15" rx="3" />
+          <polyline points="17 2 12 7 7 2" />
+        </svg>
+      </div>
+      <span class="brand-text">IP<span class="brand-accent">TV</span></span>
+    </div>
+    <button id="mobileMenuBtn" class="icon-btn" aria-label="Ouvrir le menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <line x1="3" y1="12" x2="21" y2="12" />
+        <line x1="3" y1="18" x2="21" y2="18" />
+      </svg>
+    </button>
+  </header>
+
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+  <!-- Fixed Left Sidebar -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="15" rx="3" />
+            <polyline points="17 2 12 7 7 2" />
+          </svg>
+        </div>
+        <span class="brand-text">IP<span class="brand-accent">TV</span></span>
+      </div>
+
+      <div class="sidebar-section-label">ESPACE</div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab-jump="lecture">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="7" width="20" height="14" rx="2.5" />
+            <polyline points="17 2 12 7 7 2" />
+          </svg>
+          <span>Selfbots</span>
+          <span class="nav-badge">1</span>
+        </button>
+        <button class="nav-item" data-tab-jump="acces">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Accès</span>
+        </button>
+        <button class="nav-item" data-tab-jump="parametres">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" />
+          </svg>
+          <span>Paramètres</span>
+        </button>
+        <button class="nav-item" data-tab-jump="stats">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          <span>Stats</span>
+        </button>
+        <button class="nav-item" data-tab-jump="journal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>Journal</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="sidebar-footer">
+      <div id="themeSwitcher" class="theme-switcher" title="Changer le thème visuel">
+        <span class="theme-switcher-label">Thème</span>
+        <div class="theme-dots">
+          <button type="button" class="theme-dot active" data-theme-pick="default" title="Indigo Sombre"></button>
+          <button type="button" class="theme-dot" data-theme-pick="oled" title="OLED Noir Pur"></button>
+          <button type="button" class="theme-dot" data-theme-pick="cinema" title="Ambre Cinéma"></button>
+          <button type="button" class="theme-dot" data-theme-pick="neon" title="Néon Cyberpunk"></button>
+        </div>
+      </div>
+      <div class="user-chip">
+        <div id="ownerAvatar" class="user-avatar">AD</div>
+        <div class="user-meta">
+          <div id="ownerName" class="user-name">Propriétaire</div>
+          <div id="ownerSubRole" class="user-role">Localhost · Propriétaire</div>
+        </div>
+        <span id="sseDot" class="sse-dot" title="Connexion temps réel"></span>
+      </div>
+      <button id="logoutBtn" class="btn btn-secondary btn-sm full-width mt-8 hidden" type="button">
+        Déconnexion
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Area -->
+  <main class="main-shell">
+    <div class="container">
+      <!-- Breadcrumb -->
+      <div class="breadcrumb">
+        <span class="breadcrumb-link">← Selfbots</span>
+      </div>
+
+      <!-- Bot Header -->
+      <section class="bot-header">
+        <div class="bot-identity">
+          <div class="bot-avatar-wrap">
+            <img id="botAvatarImg" class="bot-avatar hidden" alt="Avatar bot" />
+            <div id="botAvatarFallback" class="bot-avatar bot-avatar-fallback">TV</div>
+            <span id="botStatusDot" class="status-dot online"></span>
+          </div>
+          <div>
+            <div class="bot-title-row">
+              <h1 id="botDisplayName" class="bot-name">IPTV Bot</h1>
+              <span id="botOnlineBadge" class="online-pill">
+                <span class="pill-dot"></span>
+                <span id="botOnlineText">En ligne</span>
+              </span>
+            </div>
+            <div class="bot-sub-row">
+              <span id="botHandle">@selfbot</span>
+              <span class="sub-sep">·</span>
+              <span>Préfixe <strong id="botPrefixLabel">!</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bot-header-actions">
+          <button id="restartBtn" class="btn btn-secondary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            </svg>
+            <span>Redémarrer</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Main Tabs -->
+      <div class="tabs-bar" role="tablist">
+        <button class="tab-btn active" data-tab="lecture" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+          <span>Lecture</span>
+        </button>
+        <button class="tab-btn" data-tab="acces" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+          <span>Accès</span>
+        </button>
+        <button class="tab-btn" data-tab="parametres" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z" /></svg>
+          <span>Paramètres</span>
+        </button>
+        <button class="tab-btn" data-tab="stats" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+          <span>Stats</span>
+        </button>
+        <button class="tab-btn" data-tab="journal" role="tab">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+          <span>Journal</span>
+        </button>
+      </div>
+
+      <!-- ===================== TAB 1 : LECTURE ===================== -->
+      <section id="tab-lecture" class="tab-panel active">
+        <div class="lecture-grid">
+          <!-- Left column -->
+          <div class="lecture-main">
+            <!-- Now Playing Card -->
+            <div id="nowPlayingCard" class="card now-playing-card">
+              <!-- Empty state -->
+              <div id="nowPlayingEmpty" class="now-playing-empty">
+                <div class="empty-play-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <polygon points="6 4 20 12 6 20 6 4" />
+                  </svg>
+                </div>
+                <h2>Rien en cours</h2>
+                <p>Choisis un salon vocal, puis une chaîne, un film ou un épisode dans le catalogue.</p>
+              </div>
+
+              <!-- Active stream state -->
+              <div id="nowPlayingActive" class="now-playing-active hidden">
+                <div class="np-top">
+                  <div class="np-media">
+                    <div id="npLogoBox" class="np-logo-box">TV</div>
+                    <div class="np-info">
+                      <div class="np-badges">
+                        <span id="npStatusBadge" class="live-badge"><span class="live-dot"></span>EN DIRECT</span>
+                        <span id="npSportFpsBadge" class="sport-badge hidden">⚡ Auto 50 FPS</span>
+                        <span id="npVoiceBadge" class="meta-badge">Vocal</span>
+                        <span id="npViewersBadge" class="meta-badge hidden">👥 0</span>
+                        <span id="npTimerBadge" class="timer-badge hidden">⏲️ --:--</span>
+                        <span id="npUptimeBadge" class="meta-badge meta-badge-uptime mono">00:00:00</span>
+                      </div>
+                      <h2 id="npTitle" class="np-title">Chaîne</h2>
+                      <div class="np-sub-meta">
+                        <p id="npGroup" class="np-group">Catégorie</p>
+                        <p id="npEpgText" class="np-epg hidden"></p>
+                      </div>
+                      <p id="npAudienceLine" class="np-audience hidden"></p>
+                    </div>
+                  </div>
+
+                  <div class="np-actions">
+                    <div class="np-transport-group">
+                      <button id="pauseResumeBtn" class="btn btn-primary btn-sm hidden" title="Pause / Entracte / Reprendre">
+                        <span id="pauseResumeLabel">⏸ Pause</span>
+                      </button>
+                      <button id="nextMediaBtn" class="btn btn-secondary btn-sm hidden" title="Média suivant (file ou épisode)">
+                        <span>⏭ Suivant</span>
+                      </button>
+                      <button id="stopStreamBtn" class="btn btn-danger-soft btn-sm">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+                        <span>Arrêter</span>
+                      </button>
+                      <button id="leaveVoiceBtn" class="btn btn-ghost btn-sm">
+                        <span>Quitter vocal</span>
+                      </button>
+                    </div>
+
+                    <div class="np-studio-group" aria-label="Outils studio">
+                      <button id="togglePreviewBtn" class="btn btn-studio btn-sm" title="Afficher l'aperçu vidéo live dans le panel">
+                        <span>👁️ Aperçu</span>
+                      </button>
+                      <button id="recToggleBtn" class="btn btn-studio btn-sm" title="Démarrer / Arrêter l'enregistrement MP4">⏺ Rec</button>
+                      <button id="recClipBtn" class="btn btn-studio btn-sm" title="Capturer un clip de 30 secondes dans la Vidéothèque locale">✂️ Clip 30s</button>
+                      <button id="pinCurrentToDeckBtn" class="btn btn-studio btn-sm" title="Épingler ce média au Stream Deck">📌 Deck</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Live Preview Box (Aperçu en direct sans ouvrir Discord) -->
+                <div id="npPreviewBox" class="np-preview-box hidden">
+                  <div class="np-preview-head">
+                    <span>📺 Aperçu vidéo en direct <span id="npPreviewStatus" class="np-preview-status"></span></span>
+                    <button type="button" id="refreshPreviewBtn" class="btn btn-secondary btn-xs">↻ Actualiser</button>
+                  </div>
+                  <div class="np-preview-frame">
+                    <img id="npPreviewImg" alt="Aperçu du flux en cours" />
+                  </div>
+                </div>
+
+                <!-- VOD Seek & Audio/Subtitles bar -->
+                <div id="npVodBar" class="np-vod-bar hidden">
+                  <div class="vod-seek-row">
+                    <span id="vodPosLabel" class="mono muted-text">00:00:00</span>
+                    <input id="vodSeekSlider" type="range" min="0" max="100" value="0" class="vod-slider" />
+                    <span id="vodDurLabel" class="mono muted-text">00:00:00</span>
+                  </div>
+                  <div class="vod-controls-row">
+                    <div class="vod-skip-btns">
+                      <button type="button" id="prevEpBtn" class="btn btn-secondary btn-xs hidden" title="Épisode précédent">⏮ Ép. préc.</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-seek-delta="reset">↺ 0:00</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-seek-delta="-30">-30s</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-seek-delta="30">+30s</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-seek-delta="300">+5m</button>
+                      <button type="button" id="nextEpBtn" class="btn btn-secondary btn-xs hidden" title="Épisode suivant">Ép. suiv. ⏭</button>
+                    </div>
+                    <div class="vod-track-selects">
+                      <select id="vodAudioSelect" class="mini-select" title="Piste audio VOD"></select>
+                      <select id="vodSubSelect" class="mini-select" title="Sous-titres VOD"></select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="np-bottom">
+                  <div class="np-quick-controls">
+                    <div class="volume-control" title="Volume audio (0 à 200%)">
+                      <button type="button" id="quickMuteBtn" class="mute-btn" title="Couper / Rétablir le son (M)">🔊</button>
+                      <input id="quickVolumeSlider" type="range" min="0" max="200" step="5" value="100" class="vol-slider" />
+                      <span id="quickVolumeVal" class="mono vol-val">100%</span>
+                    </div>
+                    <select id="quickQualitySelect" class="mini-select" title="Qualité rapide">
+                      <option value="720p_30">720p · 30 FPS</option>
+                      <option value="720p_50">720p · 50 FPS</option>
+                      <option value="720p_60">720p · 60 FPS</option>
+                      <option value="1080p_30">1080p · 30 FPS</option>
+                      <option value="1080p_50">1080p · 50 FPS</option>
+                      <option value="1080p_60">1080p · 60 FPS</option>
+                    </select>
+                    <select id="quickCodecSelect" class="mini-select" title="Codec vidéo">
+                      <option value="H264">H.264</option>
+                      <option value="VP8">VP8</option>
+                    </select>
+                  </div>
+                  <div class="np-telemetry" aria-label="Télémétrie du flux">
+                    <span class="tel-pill">Qualité <strong id="npQualityText">1080p · 30 FPS</strong></span>
+                    <span class="tel-pill">WebRTC <strong id="npRtcText">30 fps · 3800 kbps</strong></span>
+                    <span class="tel-pill">Drops <strong id="npDropsText" class="text-emerald">0</strong></span>
+                    <span class="tel-pill">Codec <strong id="npCodecText">H264</strong></span>
+                    <span class="tel-pill">DAVE <strong id="npDaveText">on</strong></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Stream Deck Web (Raccourcis rapides 1-tap) -->
+            <div id="quickDeckCard" class="card quick-deck-card">
+              <div class="card-title-row mb-10">
+                <div class="card-title">
+                  <span>🎛️ Stream Deck · Raccourcis rapides</span>
+                </div>
+                <button id="pinDeckHeaderBtn" class="btn btn-secondary btn-xs" type="button" title="Épingler le flux en cours dans le Deck">+ Épingler le flux actif</button>
+              </div>
+              <div id="quickDeckGrid" class="quick-deck-grid"></div>
+            </div>
+
+            <!-- Continue Watching / Recents Strip -->
+            <div id="continueWatchingCard" class="card continue-card hidden">
+              <div class="card-title-row mb-10">
+                <div class="card-title">
+                  <span>🕒 Continuer la lecture &amp; Récents</span>
+                </div>
+                <button id="clearHistoryBtn" class="btn btn-secondary btn-xs" type="button">Effacer</button>
+              </div>
+              <div id="continueWatchingList" class="continue-strip"></div>
+            </div>
+
+            <!-- Catalog Card -->
+            <div class="card catalog-card">
+              <div class="catalog-header">
+                <div class="subtabs">
+                  <button class="subtab-btn active" data-catalog-type="live">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" /><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" /><circle cx="12" cy="12" r="2" /><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" /><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" /></svg>
+                    <span>Chaînes</span>
+                    <span id="countLive" class="subtab-count">0</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="vod">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="20" rx="2.18" /><line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" /><line x1="2" y1="12" x2="22" y2="12" /></svg>
+                    <span>Films</span>
+                    <span id="countVod" class="subtab-count">—</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="series">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="7" width="20" height="15" rx="2" /><polyline points="17 2 12 7 7 2" /></svg>
+                    <span>Séries</span>
+                    <span id="countSeries" class="subtab-count">—</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="anime">
+                    <span>🎌</span>
+                    <span>Animes</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="twitch">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 2H3v16h5v4l4-4h5l4-4V2zm-10 9V7m5 4V7" /></svg>
+                    <span>Twitch</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="kick">
+                    <span class="kick-k-icon">K</span>
+                    <span>Kick</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="youtube">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="4" /><polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none" /></svg>
+                    <span>YouTube</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="music">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                    <span>Musique</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="radio">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M7 8l9-5" /><circle cx="8" cy="14" r="2" /><line x1="13" y1="12" x2="17" y2="12" /><line x1="13" y1="16" x2="17" y2="16" /></svg>
+                    <span>Radios FM</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="arte">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2" /><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none" /></svg>
+                    <span>Arte.tv</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="debrid">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" /></svg>
+                    <span>Cloud Debrid</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="clips">
+                    <span>📱</span>
+                    <span>Clips</span>
+                  </button>
+                  <button class="subtab-btn" data-catalog-type="local">
+                    <span>📁</span>
+                    <span>Local</span>
+                  </button>
+                </div>
+
+                <div class="catalog-header-actions" id="iptvHeaderActions">
+                  <button id="openCustomUrlBtn" class="btn btn-secondary btn-sm" type="button" title="Diffuser un lien direct .m3u8 / .mp4 / fichier local">
+                    <span>🔗 URL / Fichier</span>
+                  </button>
+                  <button id="favoritesToggleBtn" class="btn btn-secondary btn-fav-toggle">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+                    <span>Favoris</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Pane IPTV (Chaînes / Films / Séries) -->
+              <div id="iptvBrowsePane">
+                <div class="catalog-filters">
+                  <div class="search-wrap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="catalogSearch" type="search" placeholder="Rechercher…" autocomplete="off" />
+                  </div>
+
+                  <select id="catalogCategory" class="input-select category-select">
+                    <option value="">Toutes les catégories</option>
+                  </select>
+
+                  <button id="reloadCatalogBtn" class="icon-btn" title="Recharger le catalogue">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="23 4 23 10 17 10" />
+                      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div id="catalogGrid" class="catalog-grid">
+                  <div class="catalog-placeholder">Chargement du catalogue…</div>
+                </div>
+
+                <div class="catalog-footer">
+                  <span id="catalogCounter" class="muted-text">0 / 0</span>
+                  <button id="loadMoreBtn" class="btn btn-secondary hidden">Afficher plus</button>
+                </div>
+              </div>
+
+              <!-- Pane Twitch -->
+              <div id="twitchBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge twitch-badge">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2H3v16h5v4l4-4h5l4-4V2zm-10 9V7m5 4V7" /></svg>
+                    </div>
+                    <h3 class="media-pane-title">Twitch</h3>
+                    <span id="twitchAccountPill" class="meta-badge" title="Lie un compte Turbo ou abonné dans Paramètres pour retirer les pubs">Pubs possibles</span>
+                  </div>
+                </div>
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="twitchSearchInput" type="search" placeholder="Chaîne ou lien twitch.tv…" autocomplete="off" />
+                  </div>
+                  <button id="twitchFollowBtn" class="btn btn-secondary btn-sm" type="button" title="Chaînes suivies en live (compte Twitch lié)">💜 Suivies</button>
+                  <button id="twitchFavBtn" class="btn btn-secondary btn-sm" type="button">☆ Favoris</button>
+                  <button id="twitchHistBtn" class="btn btn-secondary btn-sm" type="button">🕒 Historique</button>
+                </div>
+                <div id="twitchCategoryBar" class="category-pills-row">
+                  <button type="button" class="cat-pill active" data-tw-cat="">Tous</button>
+                  <button type="button" class="cat-pill" data-tw-cat="Just Chatting">Just Chatting</button>
+                  <button type="button" class="cat-pill" data-tw-cat="League of Legends">LoL</button>
+                  <button type="button" class="cat-pill" data-tw-cat="Grand Theft Auto V">GTA</button>
+                  <button type="button" class="cat-pill" data-tw-cat="VALORANT">Valorant</button>
+                  <button type="button" class="cat-pill" data-tw-cat="Counter-Strike">CS2</button>
+                  <button type="button" class="cat-pill" data-tw-cat="Fortnite">Fortnite</button>
+                  <button type="button" class="cat-pill" data-tw-cat="EA Sports FC 26">FC</button>
+                  <button type="button" class="cat-pill" data-tw-cat="Minecraft">Minecraft</button>
+                  <button type="button" class="cat-pill" data-tw-cat="Sports">Sports</button>
+                </div>
+                <div class="media-section-label" id="twitchSectionLabel">LIVES LES PLUS REGARDÉS</div>
+                <div id="twitchGrid" class="media-rich-grid"></div>
+              </div>
+
+              <!-- Pane YouTube -->
+              <div id="youtubeBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge youtube-badge">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="4" /><polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none" /></svg>
+                    </div>
+                    <h3 class="media-pane-title">YouTube</h3>
+                    <span id="youtubeAccountPill" class="meta-badge">Sans compte</span>
+                  </div>
+                </div>
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="youtubeSearchInput" type="search" placeholder="Recherche, lien youtube.com / youtu.be ou @chaîne…" autocomplete="off" />
+                  </div>
+                  <button id="youtubeFavBtn" class="btn btn-secondary btn-sm" type="button">☆ Favoris</button>
+                  <button id="youtubeHistBtn" class="btn btn-secondary btn-sm" type="button">🕒 Historique</button>
+                </div>
+                <div id="youtubeResultsArea">
+                  <div class="catalog-placeholder">
+                    Cherche une vidéo, un live ou une chaîne, ou colle un lien <code>youtube.com</code> / <code>youtu.be</code>.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pane Musique (Spotify, Deezer, YT Music) -->
+              <div id="musicBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge music-badge">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+                    </div>
+                    <h3 class="media-pane-title">Musique</h3>
+                    <button type="button" id="musicAudioOnlyQuickBtn" class="btn btn-secondary btn-xs active" title="Basculer entre Audio vocal uniquement (sans partage d'écran) et Écran TV avec paroles">
+                      <span id="musicAudioOnlyQuickLabel">🎧 Mode : Audio vocal seul (sans stream)</span>
+                    </button>
+                  </div>
+                  <div class="music-provider-tabs" role="tablist">
+                    <button type="button" class="provider-pill" data-music-provider="spotify">
+                      <span class="prov-dot spotify"></span><span>Spotify</span>
+                    </button>
+                    <button type="button" class="provider-pill" data-music-provider="deezer">
+                      <span class="prov-dot deezer"></span><span>Deezer</span>
+                    </button>
+                    <button type="button" class="provider-pill active" data-music-provider="ytmusic">
+                      <span class="prov-dot ytmusic"></span><span>YT Music</span>
+                    </button>
+                    <button type="button" class="provider-pill" data-music-provider="soundcloud">
+                      <span class="prov-dot soundcloud"></span><span>SoundCloud</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="musicSearchInput" type="search" placeholder="Titre, artiste ou lien YouTube Music…" autocomplete="off" />
+                  </div>
+                  <button id="musicHistBtn" class="btn btn-secondary btn-sm" type="button">🕒 Historique</button>
+                </div>
+                <div id="musicResultsArea">
+                  <div class="catalog-placeholder">Chargement de la musique…</div>
+                </div>
+              </div>
+
+              <!-- Pane Radios FM & Webradios -->
+              <div id="radioBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge radio-badge">📻</div>
+                    <h3 class="media-pane-title">Radios FM &amp; Webradios</h3>
+                    <span class="meta-badge">Audio vocal direct · +30 000 radios</span>
+                  </div>
+                </div>
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="radioSearchInput" type="search" placeholder="Rechercher une radio (Skyrock, NRJ, Lofi, Jazz, Maroc, US…)" autocomplete="off" />
+                  </div>
+                </div>
+                <div id="radioCategoryBar" class="category-pills-row">
+                  <button type="button" class="cat-pill active" data-radio-cat="">🇫🇷 Top FR</button>
+                  <button type="button" class="cat-pill" data-radio-cat="rap">🎤 Rap / Hip-Hop</button>
+                  <button type="button" class="cat-pill" data-radio-cat="hits">🔥 Hits / Pop</button>
+                  <button type="button" class="cat-pill" data-radio-cat="lofi">🎧 Lofi / Chill</button>
+                  <button type="button" class="cat-pill" data-radio-cat="electro">⚡ Électro</button>
+                  <button type="button" class="cat-pill" data-radio-cat="jazz">🎷 Jazz / Soul</button>
+                  <button type="button" class="cat-pill" data-radio-cat="info">📰 Info / Sport</button>
+                </div>
+                <div id="radioGrid" class="radio-stations-grid">
+                  <div class="catalog-placeholder">Chargement des radios…</div>
+                </div>
+              </div>
+
+              <!-- Pane ARTE.tv -->
+              <div id="arteBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge arte-badge">arte</div>
+                    <h3 class="media-pane-title">ARTE.tv</h3>
+                    <span class="meta-badge">Gratuit · HD Officiel</span>
+                  </div>
+                </div>
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="arteSearchInput" type="search" placeholder="Rechercher un docu, film, concert ou coller un lien arte.tv…" autocomplete="off" />
+                  </div>
+                </div>
+                <div id="arteCategoryBar" class="category-pills-row">
+                  <button type="button" class="cat-pill active" data-arte-cat="home">À la une</button>
+                  <button type="button" class="cat-pill" data-arte-cat="cinema">Cinéma</button>
+                  <button type="button" class="cat-pill" data-arte-cat="docs">Documentaires</button>
+                  <button type="button" class="cat-pill" data-arte-cat="histoire">Histoire</button>
+                  <button type="button" class="cat-pill" data-arte-cat="sciences">Sciences</button>
+                  <button type="button" class="cat-pill" data-arte-cat="culture">Arts &amp; Culture</button>
+                  <button type="button" class="cat-pill" data-arte-cat="concert">ARTE Concert</button>
+                </div>
+                <div id="arteGrid" class="media-rich-grid">
+                  <div class="catalog-placeholder">Chargement du catalogue ARTE.tv…</div>
+                </div>
+              </div>
+
+              <!-- Pane Cloud Debrid (Real-Debrid / AllDebrid / TorBox) -->
+              <div id="debridBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge debrid-badge">☁️</div>
+                    <h3 class="media-pane-title">Cloud Debrid</h3>
+                    <span id="debridAccountPill" class="meta-badge">Non configuré</span>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    <button type="button" id="debridOpenSettingsBtn" class="btn btn-secondary btn-xs">🔑 Clé API</button>
+                    <button type="button" id="debridRefreshBtn" class="btn btn-secondary btn-xs">↻ Actualiser</button>
+                  </div>
+                </div>
+
+                <div class="debrid-magnet-box">
+                  <form id="debridMagnetForm" class="media-search-bar" style="margin-bottom:8px">
+                    <input id="debridMagnetInput" class="text-input" style="flex:1" type="text" placeholder="Colle un lien magnet:?xt=urn:btih:... pour le mettre en cache / lancer via ton débrideur…" autocomplete="off" />
+                    <button type="submit" id="debridMagnetSubmitBtn" class="btn btn-primary btn-sm">⚡ Ajouter au Cloud</button>
+                  </form>
+                  <div class="media-search-bar" style="margin-bottom:0">
+                    <div class="search-wrap" style="flex:1">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                      <input id="debridSearchInput" type="search" placeholder="Filtrer les fichiers déjà présents dans ton cloud Debrid…" autocomplete="off" />
+                    </div>
+                  </div>
+                </div>
+
+                <div id="debridCloudList" class="debrid-cloud-list">
+                  <div class="catalog-placeholder">Configure ta clé API Real-Debrid, AllDebrid ou TorBox dans <strong>Paramètres → Comptes Médias</strong> pour parcourir et streamer ton cloud instantanément en 1080p sans P2P local.</div>
+                </div>
+              </div>
+
+              <!-- Pane 🎌 Animes (IPTV Mangas/Animes VF & VOSTFR + Officiel Gratuit YouTube & France.tv) -->
+              <div id="animeBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge anime-badge">🎌</div>
+                    <h3 class="media-pane-title">Animes</h3>
+                    <span id="animeCounterBadge" class="meta-badge">VF · VOSTFR · Saisons &amp; Reprise</span>
+                  </div>
+                  <div class="music-provider-tabs" role="tablist">
+                    <button type="button" class="provider-pill active" data-anime-source="iptv">
+                      <span class="prov-dot anime-iptv"></span><span>Mon IPTV</span>
+                    </button>
+                    <button type="button" class="provider-pill" data-anime-source="youtube">
+                      <span class="prov-dot ytmusic"></span><span>YouTube Officiel</span>
+                    </button>
+                    <button type="button" class="provider-pill" data-anime-source="francetv">
+                      <span class="prov-dot anime-ftv"></span><span>France.tv</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Contrôles Mon IPTV -->
+                <div id="animeIptvControls">
+                  <div class="media-search-bar">
+                    <div class="search-wrap" style="flex:1">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                      <input id="animeIptvSearchInput" type="search" placeholder="Rechercher un anime (One Piece, Naruto, Jujutsu, Demon Slayer…)" autocomplete="off" />
+                    </div>
+                    <select id="animeIptvCategorySelect" class="input-select" style="max-width:210px">
+                      <option value="">Toutes catégories Animes</option>
+                    </select>
+                    <button id="animeFavToggleBtn" class="btn btn-secondary btn-sm" type="button">☆ Favoris</button>
+                  </div>
+
+                  <div class="category-pills-row" id="animeIptvFilterBar">
+                    <button type="button" class="cat-pill active" data-anime-kind="all">Tous</button>
+                    <button type="button" class="cat-pill" data-anime-kind="series">📺 Séries</button>
+                    <button type="button" class="cat-pill" data-anime-kind="vod">🎬 Films</button>
+                    <span class="pill-sep"></span>
+                    <button type="button" class="cat-pill active" data-anime-lang="all">VF + VOSTFR</button>
+                    <button type="button" class="cat-pill" data-anime-lang="vf">VF</button>
+                    <button type="button" class="cat-pill" data-anime-lang="vostfr">VOSTFR</button>
+                    <span class="pill-sep"></span>
+                    <button type="button" id="animeIncludeAnimBtn" class="cat-pill" title="Inclure aussi les catégories Animation / Enfants de l'IPTV">+ Animation</button>
+                  </div>
+
+                  <div id="animeIptvGrid" class="catalog-grid">
+                    <div class="catalog-placeholder">Chargement de tes animes IPTV…</div>
+                  </div>
+                  <div class="catalog-footer">
+                    <span id="animeIptvCounter" class="muted-text">0 / 0</span>
+                    <button id="animeLoadMoreBtn" type="button" class="btn btn-secondary hidden">Afficher plus</button>
+                  </div>
+                </div>
+
+                <!-- Contrôles Officiel Gratuit (YouTube Officiel + France.tv) -->
+                <div id="animeOfficialControls" class="hidden">
+                  <div class="media-search-bar">
+                    <div class="search-wrap" style="flex:1">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                      <input id="animeOfficialSearchInput" type="search" placeholder="Chercher un épisode officiel gratuit ou coller un lien YouTube / france.tv…" autocomplete="off" />
+                    </div>
+                  </div>
+
+                  <div id="animeYtChannelBar" class="category-pills-row">
+                    <button type="button" class="cat-pill active" data-anime-yt="adn">ADN (VF / VOSTFR)</button>
+                    <button type="button" class="cat-pill" data-anime-yt="crunchyroll">Crunchyroll FR</button>
+                    <button type="button" class="cat-pill" data-anime-yt="anione">Ani-One</button>
+                    <button type="button" class="cat-pill" data-anime-yt="gundam">GundamInfo</button>
+                    <button type="button" class="cat-pill" data-anime-yt="tms">TMS Official</button>
+                  </div>
+
+                  <div id="animeOfficialGrid" class="media-rich-grid">
+                    <div class="catalog-placeholder">Chargement des épisodes officiels gratuits…</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pane 📡 Kick.com -->
+              <div id="kickBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge kick-badge">K</div>
+                    <h3 class="media-pane-title">Kick</h3>
+                    <span class="meta-badge">HLS Direct · 1080p 60 FPS</span>
+                  </div>
+                  <div class="music-provider-tabs">
+                    <button type="button" class="provider-pill active" data-kick-lang="fr">🇫🇷 FR</button>
+                    <button type="button" class="provider-pill" data-kick-lang="">🌍 Monde</button>
+                  </div>
+                </div>
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="kickSearchInput" type="search" placeholder="Streamer ou lien kick.com/…" autocomplete="off" />
+                  </div>
+                  <button id="kickFavBtn" class="btn btn-secondary btn-sm" type="button">☆ Favoris</button>
+                  <button id="kickHistBtn" class="btn btn-secondary btn-sm" type="button">🕒 Historique</button>
+                </div>
+                <div id="kickCategoryBar" class="category-pills-row">
+                  <button type="button" class="cat-pill active" data-kick-cat="">Tous</button>
+                  <button type="button" class="cat-pill" data-kick-cat="just-chatting">Just Chatting</button>
+                  <button type="button" class="cat-pill" data-kick-cat="grand-theft-auto-v">GTA V</button>
+                  <button type="button" class="cat-pill" data-kick-cat="valorant">Valorant</button>
+                  <button type="button" class="cat-pill" data-kick-cat="fortnite">Fortnite</button>
+                  <button type="button" class="cat-pill" data-kick-cat="league-of-legends">LoL</button>
+                  <button type="button" class="cat-pill" data-kick-cat="counter-strike-2">CS2</button>
+                  <button type="button" class="cat-pill" data-kick-cat="irl">IRL</button>
+                </div>
+                <div class="media-section-label" id="kickSectionLabel">LIVES KICK LES PLUS REGARDÉS</div>
+                <div id="kickGrid" class="media-rich-grid"></div>
+              </div>
+
+              <!-- Pane 📱 Clips Rapides (TikTok · X / Twitter · Reddit · Instagram) -->
+              <div id="clipsBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge clips-badge">📱</div>
+                    <h3 class="media-pane-title">Clips Rapides</h3>
+                    <span class="meta-badge">Mode Watch Party · 1 ou plusieurs liens</span>
+                  </div>
+                </div>
+                <div class="clips-composer">
+                  <form id="clipsBatchForm">
+                    <div class="clips-composer-top">
+                      <div class="clips-composer-label">
+                        <span>Liens à diffuser (1 par ligne)</span>
+                        <span id="clipsDetectedBadge" class="clips-detected-pill">0 lien</span>
+                      </div>
+                      <div style="display:flex;gap:6px">
+                        <button type="button" id="clipsPasteBtn" class="btn btn-secondary btn-xs">📋 Coller</button>
+                        <button type="button" id="clipsClearInputBtn" class="btn btn-secondary btn-xs">✕ Vider</button>
+                      </div>
+                    </div>
+                    <textarea id="clipsUrlsInput" class="text-input clips-textarea" rows="3" placeholder="Colle un ou plusieurs liens TikTok, X (Twitter), Reddit, Instagram Reel, Clip Twitch, YouTube Shorts ou Vimeo… (Ctrl+Entrée pour lancer)"></textarea>
+                    <div class="clips-composer-footer">
+                      <div class="clips-platform-chips">
+                        <span class="clip-plat-chip">TikTok</span>
+                        <span class="clip-plat-chip">X / Twitter</span>
+                        <span class="clip-plat-chip">Reddit</span>
+                        <span class="clip-plat-chip">Instagram Reels</span>
+                        <span class="clip-plat-chip">Clips Twitch</span>
+                        <span class="clip-plat-chip">YT Shorts</span>
+                        <span class="clip-plat-chip">Vimeo</span>
+                      </div>
+                      <div style="display:flex;gap:8px;flex-shrink:0">
+                        <button type="button" id="clipsQueueAllBtn" class="btn btn-secondary btn-sm">+ Tout mettre en file</button>
+                        <button type="submit" id="clipsPlayNowBtn" class="btn btn-primary btn-sm">▶ Lancer maintenant</button>
+                      </div>
+                    </div>
+                  </form>
+                </div>
+                <div class="media-section-label" style="display:flex;align-items:center;justify-content:space-between">
+                  <span>CLIPS RÉCENTS</span>
+                  <button type="button" id="clearClipsHistBtn" class="btn btn-secondary btn-xs">Effacer</button>
+                </div>
+                <div id="clipsHistoryGrid" class="media-rich-grid">
+                  <div class="catalog-placeholder" style="grid-column:1/-1">Aucun clip lancé récemment. Colle un lien TikTok, X, Reddit ou Instagram ci-dessus !</div>
+                </div>
+              </div>
+
+              <!-- Pane 📁 Vidéothèque Locale (Dossiers PC) -->
+              <div id="localBrowsePane" class="media-pane hidden">
+                <div class="media-pane-header">
+                  <div class="media-brand-row">
+                    <div class="media-icon-badge local-badge">📁</div>
+                    <h3 class="media-pane-title">Vidéothèque Locale</h3>
+                    <span id="localCountBadge" class="meta-badge">0 vidéos</span>
+                  </div>
+                  <button type="button" id="localRescanBtn" class="btn btn-secondary btn-xs">↻ Rescanner</button>
+                </div>
+
+                <div class="debrid-magnet-box">
+                  <form id="localAddFolderForm" class="media-search-bar" style="margin-bottom:8px">
+                    <input id="localFolderInput" class="text-input" style="flex:1" type="text" placeholder="Ajouter un dossier du PC (ex. C:\Users\Username\Videos ou D:\Films)…" autocomplete="off" />
+                    <button type="submit" class="btn btn-primary btn-sm">+ Ajouter dossier</button>
+                  </form>
+                  <div id="localFoldersPills" class="category-pills-row" style="margin-bottom:0"></div>
+                </div>
+
+                <div class="media-search-bar">
+                  <div class="search-wrap" style="flex:1">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+                    <input id="localSearchInput" type="search" placeholder="Filtrer tes vidéos locales…" autocomplete="off" />
+                  </div>
+                  <select id="localGroupSelect" class="input-select" style="max-width:240px">
+                    <option value="">Tous les dossiers</option>
+                  </select>
+                </div>
+
+                <div id="localFilesList" class="debrid-cloud-list">
+                  <div class="catalog-placeholder">Chargement de ta vidéothèque locale…</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right column -->
+          <div class="lecture-aside">
+            <!-- Voice Channel Card -->
+            <div class="card side-card">
+              <div class="card-title-row">
+                <div class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" /></svg>
+                  <span>Salon vocal</span>
+                </div>
+                <button id="refreshVoiceBtn" class="icon-btn-sm" title="Actualiser les salons">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+                </button>
+              </div>
+
+              <button id="myVoiceCard" class="my-voice-pill selected" type="button">
+                <div class="my-voice-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 18v-6a9 9 0 0 1 18 0v6" /><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" /></svg>
+                </div>
+                <div class="my-voice-text">
+                  <div class="my-voice-title">Mon salon vocal</div>
+                  <div id="myVoiceSub" class="my-voice-sub">Détection en cours…</div>
+                </div>
+                <span id="myVoiceCheck" class="my-voice-check">✓</span>
+              </button>
+
+              <select id="voiceChannelSelect" class="input-select full-width">
+                <option value="">Choisir un autre salon…</option>
+              </select>
+            </div>
+
+            <!-- IPTV Subscription Card -->
+            <div class="card side-card">
+              <div class="card-title-row">
+                <div class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="7" width="20" height="15" rx="2" /><polyline points="17 2 12 7 7 2" /></svg>
+                  <span>Abonnement IPTV</span>
+                </div>
+                <button id="refreshSubBtn" class="icon-btn-sm" title="Revérifier l'abonnement">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+                </button>
+              </div>
+
+              <div class="kv-list">
+                <div class="kv-row"><span>Serveur</span><strong id="subServer">—</strong></div>
+                <div class="kv-row"><span>Identifiant</span><strong id="subUser">—</strong></div>
+                <div class="kv-row"><span>Statut</span><strong id="subStatus" class="text-emerald">—</strong></div>
+                <div class="kv-row"><span>Expiration</span><strong id="subExp">—</strong></div>
+                <div class="kv-row"><span>Connexions</span><strong id="subConns">—</strong></div>
+                <div class="kv-row"><span>Format</span><strong id="subFormat">—</strong></div>
+              </div>
+              <div id="subCheckedAt" class="sub-footer">Vérification…</div>
+            </div>
+
+            <!-- Queue / Playlist Card -->
+            <div class="card side-card">
+              <div class="card-title-row">
+                <div class="card-title">
+                  <span>📋 File d'attente</span>
+                  <span id="queueCountBadge" class="subtab-count">0</span>
+                </div>
+                <div style="display:flex;gap:3px">
+                  <button id="queueShuffleBtn" class="btn btn-secondary btn-xs" type="button" title="Mélanger la file">🔀</button>
+                  <button id="queueLoopBtn" class="btn btn-secondary btn-xs" type="button" title="Boucle : Désactivée">🔁</button>
+                  <button id="queueSavePlaylistBtn" class="btn btn-secondary btn-xs" type="button" title="Sauvegarder en playlist perso">💾</button>
+                  <button id="queuePlayNextBtn" class="btn btn-secondary btn-xs" type="button" title="Lancer le suivant">⏭</button>
+                  <button id="queueClearBtn" class="btn btn-secondary btn-xs" type="button" title="Vider la file">✕</button>
+                </div>
+              </div>
+              <div id="queueList" class="queue-list">
+                <div class="muted-text small-empty">File vide. Cliquez sur <strong>+</strong> sur une tuile ou un épisode.</div>
+              </div>
+              <div class="divider-line"></div>
+              <div class="card-title-row" style="margin-bottom:6px">
+                <span class="muted-text" style="font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em">Playlists perso</span>
+              </div>
+              <div id="savedPlaylistsList" class="schedules-list">
+                <div class="muted-text small-empty">Aucune playlist sauvegardée (cliquez sur 💾).</div>
+              </div>
+            </div>
+
+            <!-- Sleep Timer & Scheduler Card -->
+            <div class="card side-card">
+              <div class="card-title-row">
+                <div class="card-title">
+                  <span>⏲️ Minuteur &amp; Prog.</span>
+                </div>
+                <button id="openScheduleModalBtn" class="btn btn-secondary btn-xs" type="button">+ Programmer</button>
+              </div>
+
+              <div class="timer-pills" id="sleepTimerPills">
+                <button type="button" class="timer-pill active" data-timer-mode="off">Off</button>
+                <button type="button" class="timer-pill" data-timer-mode="minutes" data-timer-min="30">30m</button>
+                <button type="button" class="timer-pill" data-timer-mode="minutes" data-timer-min="60">1h</button>
+                <button type="button" class="timer-pill" data-timer-mode="minutes" data-timer-min="120">2h</button>
+                <button type="button" class="timer-pill" data-timer-mode="end_of_vod">Fin VOD</button>
+              </div>
+              <div id="sleepTimerStatus" class="muted-text sub-note hidden"></div>
+              <div id="emptyStopStatus" class="warn-note hidden"></div>
+
+              <div class="divider-line"></div>
+              <div id="schedulesList" class="schedules-list">
+                <div class="muted-text small-empty">Aucune diffusion programmée.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 2 : ACCÈS ===================== -->
+      <section id="tab-acces" class="tab-panel">
+        <div class="two-col-grid">
+          <div class="card panel-card">
+            <h2 class="section-heading">Accès directs</h2>
+            <p class="section-desc">Ajoutez d'autres ID Discord autorisés à lancer des commandes (`!iptv`, `!search`, `!stop`…) sur ce bot.</p>
+
+            <form id="accessForm" class="inline-form">
+              <input id="accessIdInput" class="text-input" type="text" placeholder="ID Discord (18 chiffres)" required />
+              <input id="accessLabelInput" class="text-input" type="text" placeholder="Pseudo (optionnel)" />
+              <select id="accessRoleSelect" class="input-select">
+                <option value="user">Utilisateur</option>
+                <option value="admin">Admin</option>
+              </select>
+              <button type="submit" class="btn btn-primary">Donner l'accès</button>
+            </form>
+
+            <div id="accessList" class="access-list"></div>
+          </div>
+
+          <div class="card panel-card">
+            <h2 class="section-heading">Rôles</h2>
+            <div class="role-info-list">
+              <div class="role-info-item">
+                <span class="role-badge owner">Propriétaire</span>
+                <p>Défini via <code>OWNER_ID</code> dans <code>.env</code>. Contrôle complet et détection vocale prioritaire.</p>
+              </div>
+              <div class="role-info-item">
+                <span class="role-badge admin">Admin</span>
+                <p>Peut piloter le bot par commandes Discord et changer la qualité/chaîne.</p>
+              </div>
+              <div class="role-info-item">
+                <span class="role-badge user">Utilisateur</span>
+                <p>Peut lancer des chaînes, rechercher et arrêter la lecture depuis Discord.</p>
+              </div>
+            </div>
+            <div id="accessQuota" class="muted-text mt-16">0 accès directs sur 100 maximum</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 3 : PARAMÈTRES ===================== -->
+      <section id="tab-parametres" class="tab-panel">
+        <!-- Personnalisation du Profil Discord (Compte / Token) -->
+        <form id="discordProfileForm" class="card panel-card mb-16">
+          <div class="card-title-row mb-12">
+            <div>
+              <h2 class="section-heading no-margin">👤 Profil Discord du compte (Token)</h2>
+              <p class="muted-text">Personnalise directement l'identité Discord du compte qui diffuse (avatar, bannière, nom d'affichage, bio, statut et surnom serveur).</p>
+            </div>
+            <button type="button" id="reloadDiscordProfileBtn" class="btn btn-secondary btn-xs">↻ Actualiser</button>
+          </div>
+
+          <div class="discord-preview-card mb-12">
+            <div id="dpBannerPreview" class="dp-banner"></div>
+            <div class="dp-header-row">
+              <div class="dp-avatar-wrap">
+                <img id="dpAvatarPreview" class="dp-avatar hidden" alt="Avatar Discord" />
+                <div id="dpAvatarFallback" class="dp-avatar dp-avatar-fallback">TV</div>
+              </div>
+              <div class="dp-identity">
+                <strong id="dpDisplayPreview">Compte Discord</strong>
+                <span id="dpUsernamePreview" class="muted-text">@selfbot</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <label class="field">
+              <span>Nom d'affichage global</span>
+              <input id="dpGlobalName" class="text-input" type="text" maxlength="32" placeholder="ex: IPTV Bot" />
+            </label>
+            <label class="field">
+              <span>Pronoms</span>
+              <input id="dpPronouns" class="text-input" type="text" maxlength="40" placeholder="ex: TV / 4K" />
+            </label>
+            <label class="field">
+              <span>Statut Discord</span>
+              <select id="dpStatus" class="input-select">
+                <option value="online">🟢 En ligne</option>
+                <option value="idle">🌙 Inactif</option>
+                <option value="dnd">⛔ Ne pas déranger</option>
+                <option value="invisible">⚫ Invisible</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Type d'activité (hors diffusion)</span>
+              <select id="dpActivityType" class="input-select">
+                <option value="WATCHING">Regarde</option>
+                <option value="LISTENING">Écoute</option>
+                <option value="PLAYING">Joue à</option>
+                <option value="COMPETING">Participe à</option>
+              </select>
+            </label>
+            <label class="field" style="grid-column: span 2;">
+              <span>Texte d'activité (quand aucun flux ne tourne)</span>
+              <input id="dpActivityText" class="text-input" type="text" maxlength="120" placeholder="ex: En attente d'une chaîne…" />
+            </label>
+
+            <label class="field" style="grid-column: span 3;">
+              <span>À propos de moi (Bio · max 190 car.)</span>
+              <textarea id="dpBio" class="text-input" rows="2" maxlength="190" placeholder="Description affichée sur le profil Discord…"></textarea>
+            </label>
+
+            <label class="field">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <span>Avatar (URL ou image)</span>
+                <label class="btn btn-secondary btn-xs" style="cursor:pointer">
+                  📁 Fichier
+                  <input id="dpAvatarFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none" />
+                </label>
+              </div>
+              <input id="dpAvatarUrl" class="text-input" type="text" placeholder="https://… ou importer un fichier" />
+            </label>
+
+            <label class="field">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <span>Bannière (Nitro · URL ou image)</span>
+                <label class="btn btn-secondary btn-xs" style="cursor:pointer">
+                  📁 Fichier
+                  <input id="dpBannerFile" type="file" accept="image/png,image/jpeg,image/gif,image/webp" style="display:none" />
+                </label>
+              </div>
+              <input id="dpBannerUrl" class="text-input" type="text" placeholder="https://… ou importer un fichier" />
+            </label>
+
+            <label class="field">
+              <span>Surnom sur un serveur</span>
+              <div style="display:flex;gap:6px">
+                <select id="dpGuildSelect" class="input-select" style="flex:1;min-width:0">
+                  <option value="">Serveur…</option>
+                </select>
+                <input id="dpGuildNick" class="text-input" type="text" maxlength="32" placeholder="Surnom" style="flex:1;min-width:0" />
+              </div>
+            </label>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="dpRemoveAvatarBtn" class="btn btn-secondary btn-sm">Retirer l'avatar</button>
+            <button type="submit" id="dpSaveBtn" class="btn btn-primary">Enregistrer le profil Discord</button>
+          </div>
+        </form>
+
+        <form id="settingsForm" class="settings-stack">
+          <div class="card panel-card">
+            <h2 class="section-heading">Général</h2>
+            <div class="form-grid-2">
+              <label class="field">
+                <span>Nom affiché dans le panel</span>
+                <input id="setBotName" class="text-input" type="text" placeholder="IPTV Bot" />
+              </label>
+              <label class="field">
+                <span>Préfixe des commandes Discord</span>
+                <input id="setPrefix" class="text-input" type="text" maxlength="5" placeholder="!" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card panel-card">
+            <h2 class="section-heading">Diffusion (Qualité, FFmpeg & WebRTC)</h2>
+            <p class="section-desc">Toute modification est appliquée à chaud (le stream en cours redémarre proprement si nécessaire).</p>
+
+            <div class="form-grid-3">
+              <label class="field">
+                <span>Résolution</span>
+                <select id="setResolution" class="input-select">
+                  <option value="720p">720 p</option>
+                  <option value="1080p">1080 p</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Images / seconde (FPS)</span>
+                <select id="setFps" class="input-select">
+                  <option value="25">25 FPS (TV EU)</option>
+                  <option value="30">30 FPS</option>
+                  <option value="50">50 FPS (Sport EU)</option>
+                  <option value="60">60 FPS</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Codec vidéo</span>
+                <select id="setCodec" class="input-select">
+                  <option value="H264">H.264 (Recommandé)</option>
+                  <option value="VP8">VP8</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <span>Encodeur</span>
+                  <button type="button" id="detectGpuBtn" class="btn btn-secondary btn-xs" title="Détecter automatiquement votre carte graphique (NVENC / QSV / AMF)">⚡ Détecter GPU</button>
+                </div>
+                <select id="setEncoder" class="input-select">
+                  <option value="software">CPU (libx264 / libvpx)</option>
+                  <option value="nvenc">NVIDIA NVENC (GPU · RTX/GTX)</option>
+                  <option value="qsv">Intel QuickSync (QSV)</option>
+                  <option value="amf">AMD AMF (GPU Radeon)</option>
+                  <option value="vaapi">Linux VAAPI (Intel/AMD)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Preset x264</span>
+                <select id="setPreset" class="input-select">
+                  <option value="ultrafast">ultrafast (CPU mini)</option>
+                  <option value="superfast">superfast (Recommandé)</option>
+                  <option value="veryfast">veryfast (Netteté +)</option>
+                  <option value="faster">faster (CPU élevé)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Débit vidéo (kb/s)</span>
+                <input id="setBitrateVideo" class="text-input" type="number" min="800" max="10000" step="100" />
+              </label>
+
+              <label class="field">
+                <span>Débit audio Opus (kb/s)</span>
+                <input id="setAudioBitrate" class="text-input" type="number" min="64" max="320" step="16" />
+              </label>
+
+              <label class="field">
+                <span>Tampon spectateurs (ms)</span>
+                <input id="setViewerBufferMs" class="text-input" type="number" min="0" max="1000" step="50" title="Tampon WebRTC anti-micro-freeze (150-250ms recommandé)" />
+              </label>
+
+              <label class="field">
+                <span>Langue audio (VOD)</span>
+                <select id="setVodAudioLang" class="input-select">
+                  <option value="fr">Français (VF)</option>
+                  <option value="en">Anglais (VO)</option>
+                  <option value="es">Espagnol</option>
+                  <option value="ar">Arabe</option>
+                  <option value="auto">Auto (piste 1)</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Sous-titres (VOD)</span>
+                <select id="setVodSubLang" class="input-select">
+                  <option value="off">Désactivés</option>
+                  <option value="fr">Français</option>
+                  <option value="en">Anglais</option>
+                  <option value="es">Espagnol</option>
+                  <option value="ar">Arabe</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="switch-row-list">
+              <label class="switch-row">
+                <div>
+                  <strong>Aperçu du stream (miniature Discord)</strong>
+                  <p class="muted-text">Désactivé par défaut pour éviter un 2ᵉ décodage logiciel 1080p sur le CPU.</p>
+                </div>
+                <input id="setStreamPreview" type="checkbox" class="toggle-input" />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Quitter le salon vocal lors d'un Stop</strong>
+                  <p class="muted-text">Si désactivé, le bot reste dans le salon vocal pour zapper plus vite.</p>
+                </div>
+                <input id="setStopLeavesVoice" type="checkbox" class="toggle-input" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Automatisations & Présence Card -->
+          <div class="card panel-card">
+            <h2 class="section-heading">Automatisations &amp; Présence Discord</h2>
+            <p class="section-desc">Options intelligentes pour le sport, les séries et la gestion automatique du salon vocal.</p>
+
+            <div class="form-grid-2 mb-12">
+              <label class="field">
+                <span>Auto-Stop si le salon vocal est vide</span>
+                <select id="setAutoStopEmptyMinutes" class="input-select">
+                  <option value="0">Désactivé</option>
+                  <option value="2">Après 2 minutes</option>
+                  <option value="5">Après 5 minutes (Recommandé)</option>
+                  <option value="10">Après 10 minutes</option>
+                  <option value="15">Après 15 minutes</option>
+                  <option value="30">Après 30 minutes</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="switch-row-list">
+              <label class="switch-row">
+                <div>
+                  <strong>Auto-50 FPS pour le Sport</strong>
+                  <p class="muted-text">Détecte automatiquement les chaînes Live natives 50 FPS (Canal+ Foot, beIN, Ligue 1+) et bascule en 50 FPS.</p>
+                </div>
+                <input id="setAutoSportFps" type="checkbox" class="toggle-input" />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Auto-60 FPS Gaming (Twitch &amp; YouTube)</strong>
+                  <p class="muted-text">Passe automatiquement en 60 FPS sur les streams/vidéos 60 fps (idéal avec NVENC GPU).</p>
+                </div>
+                <input id="setAutoGamingFps" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Mode Soirée / Watch Party sur Discord</strong>
+                  <p class="muted-text">Autorise les membres présents dans le même salon vocal à utiliser <code>!request &lt;titre&gt;</code> (max 3/pers.) et <code>!voteskip</code> sans accès admin.</p>
+                </div>
+                <input id="setWatchPartyEnabled" type="checkbox" class="toggle-input" />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Épisode suivant automatique (Séries)</strong>
+                  <p class="muted-text">Enchaîne tout seul sur l'épisode suivant à la fin d'un épisode (si la file d'attente est vide).</p>
+                </div>
+                <input id="setAutoNextEpisode" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Lecture automatique YouTube</strong>
+                  <p class="muted-text">À la fin d'une vidéo YouTube (file vide), lance automatiquement la meilleure vidéo « à suivre ».</p>
+                </div>
+                <input id="setAutoNextYoutube" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Radio automatique Musique</strong>
+                  <p class="muted-text">À la fin d'un titre ou d'une playlist (file vide), enchaîne automatiquement un titre similaire.</p>
+                </div>
+                <input id="setAutoMusicRadio" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>🎧 Musique uniquement : Audio vocal seul (sans stream)</strong>
+                  <p class="muted-text">Uniquement pour Spotify, Deezer &amp; YT Music : diffuse le son directement dans le vocal sans lancer de Go Live. L'IPTV, les Films, Séries, Twitch et YouTube vidéo restent en stream normal.</p>
+                </div>
+                <input id="setMusicAudioOnly" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Paroles synchronisées sur l'écran TV Musique</strong>
+                  <p class="muted-text">Affiche les paroles en temps réel à côté de la pochette dans le Go Live Discord (via LRCLIB).</p>
+                </div>
+                <input id="setMusicLyrics" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>🎬 Écran d'entracte / Pause Cinéma (sans couper le Go Live)</strong>
+                  <p class="muted-text">En pause (VOD ou Live), maintient le Go Live Discord ouvert avec une carte « Pause · Entracte » ultra-légère (5 FPS).</p>
+                </div>
+                <input id="setPauseIntermission" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>🛡️ Watchdog anti-freeze &amp; Auto-Fallback intelligent</strong>
+                  <p class="muted-text">Détecte si un flux IPTV live se fige (≥15s sans image) et bascule automatiquement sur une variante de secours ou relance le flux.</p>
+                </div>
+                <input id="setAutoFreezeFallback" type="checkbox" class="toggle-input" checked />
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>🎨 Thème visuel du panel</strong>
+                  <p class="muted-text">Personnalise l'apparence du panel web (Indigo, OLED Noir Pur, Ambre Cinéma ou Néon).</p>
+                </div>
+                <select id="setUiTheme" class="mini-select">
+                  <option value="default">Indigo Sombre</option>
+                  <option value="oled">OLED Noir Pur</option>
+                  <option value="cinema">Ambre Cinéma</option>
+                  <option value="neon">Néon Cyberpunk</option>
+                </select>
+              </label>
+
+              <label class="switch-row">
+                <div>
+                  <strong>Statut Discord dynamique (« Regarde … »)</strong>
+                  <p class="muted-text">Affiche automatiquement le nom de la chaîne ou du film diffusé sur le profil du bot.</p>
+                </div>
+                <input id="setDiscordPresence" type="checkbox" class="toggle-input" checked />
+              </label>
+            </div>
+          </div>
+
+          <!-- Logo Masking Card -->
+          <div class="card panel-card">
+            <div class="card-title-row mb-12">
+              <div>
+                <h2 class="section-heading no-margin">Logo de la chaîne (Masquage)</h2>
+                <p class="muted-text">Recouvre un logo ou watermark dans un ou plusieurs coins de l'écran.</p>
+              </div>
+              <input id="setLogoMaskEnabled" type="checkbox" class="toggle-input" />
+            </div>
+
+            <div class="field mb-12">
+              <span>Zones masquées</span>
+              <div id="logoZonesPicker" class="zones-grid">
+                <button type="button" class="zone-pill" data-zone="top-left">Haut-gauche</button>
+                <button type="button" class="zone-pill" data-zone="top-center">Haut-centre</button>
+                <button type="button" class="zone-pill active" data-zone="top-right">Haut-droite</button>
+                <button type="button" class="zone-pill" data-zone="bottom-left">Bas-gauche</button>
+                <button type="button" class="zone-pill" data-zone="bottom-center">Bas-centre</button>
+                <button type="button" class="zone-pill" data-zone="bottom-right">Bas-droite</button>
+              </div>
+            </div>
+
+            <div class="form-grid-3">
+              <label class="field">
+                <span>Texte dans le rectangle</span>
+                <input id="setLogoMaskText" class="text-input" type="text" maxlength="60" placeholder="ex: discord.gg/monserveur" />
+              </label>
+              <label class="field">
+                <span>Couleur du rectangle</span>
+                <input id="setLogoMaskBoxColor" class="color-input" type="color" value="#000000" />
+              </label>
+              <label class="field">
+                <span>Couleur du texte</span>
+                <input id="setLogoMaskTextColor" class="color-input" type="color" value="#ffffff" />
+              </label>
+              <label class="field">
+                <span>Largeur (% écran)</span>
+                <input id="setLogoMaskWidth" class="text-input" type="number" min="5" max="40" value="16" />
+              </label>
+              <label class="field">
+                <span>Hauteur (% écran)</span>
+                <input id="setLogoMaskHeight" class="text-input" type="number" min="4" max="30" value="9" />
+              </label>
+            </div>
+          </div>
+
+          <!-- On-Screen Text Card -->
+          <div class="card panel-card">
+            <div class="card-title-row mb-12">
+              <div>
+                <h2 class="section-heading no-margin">Texte à l'écran</h2>
+                <p class="muted-text">Affiche un texte fixe ou un bandeau défilant par-dessus le flux vidéo.</p>
+              </div>
+              <input id="setScreenTextEnabled" type="checkbox" class="toggle-input" />
+            </div>
+
+            <div class="form-grid-3">
+              <label class="field" style="grid-column: span 2;">
+                <span>Texte affiché (<span id="screenTextLen">0</span>/150)</span>
+                <input id="setScreenTextValue" class="text-input" type="text" maxlength="150" placeholder="ex: Bienvenue sur le live !" />
+              </label>
+              <label class="field">
+                <span>Position</span>
+                <select id="setScreenTextPos" class="input-select">
+                  <option value="bottom">Bas (centré)</option>
+                  <option value="top">Haut (centré)</option>
+                  <option value="top-left">Haut-gauche</option>
+                  <option value="top-right">Haut-droite</option>
+                  <option value="bottom-left">Bas-gauche</option>
+                  <option value="bottom-right">Bas-droite</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Taille (% hauteur)</span>
+                <input id="setScreenTextSize" class="text-input" type="number" min="2" max="8" step="0.5" value="3.5" />
+              </label>
+              <label class="field">
+                <span>Couleur du texte</span>
+                <input id="setScreenTextColor" class="color-input" type="color" value="#ffffff" />
+              </label>
+              <label class="field">
+                <span>Bandeau derrière le texte</span>
+                <input id="setScreenTextBg" class="color-input" type="color" value="#000000" />
+              </label>
+            </div>
+
+            <div class="switch-row-list">
+              <label class="switch-row">
+                <div>
+                  <strong>Faire défiler le texte</strong>
+                  <p class="muted-text">Fait défiler le texte horizontalement en continu (effet bandeau TV).</p>
+                </div>
+                <input id="setScreenTextScroll" type="checkbox" class="toggle-input" />
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" id="resetSettingsBtn" class="btn btn-secondary">Valeurs recommandées</button>
+              <button type="submit" class="btn btn-primary">Enregistrer tous les paramètres</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Bloc 5 : Sécurité du Panel (Utilisateur & Mot de passe) -->
+        <div class="settings-stack mt-16">
+          <!-- Comptes Médias : Twitch, YouTube, Deezer & Débrideur Cloud -->
+          <form id="mediaAccountsForm" class="card panel-card">
+            <h2 class="section-heading">🎮 Comptes Médias &amp; Débrideur Cloud</h2>
+            <p class="section-desc">Optionnel : lie tes comptes Twitch/YouTube/Deezer ou ton débrideur Cloud (Real-Debrid, AllDebrid, TorBox) pour streamer ton cloud en HTTPS direct (0 P2P sur ton PC).</p>
+
+            <div class="form-grid-2 mb-12">
+              <label class="field">
+                <span>Compte Twitch · Jeton <code>auth-token</code> <strong id="accTwitchStatus" class="muted-text"></strong></span>
+                <input id="setTwitchToken" class="text-input" type="password" autocomplete="off" placeholder="30 caractères (cookie auth-token Twitch)" />
+              </label>
+              <label class="field">
+                <span>Compte Deezer · Cookie <code>arl</code> <strong id="accDeezerStatus" class="muted-text"></strong></span>
+                <input id="setDeezerArl" class="text-input" type="password" autocomplete="off" placeholder="Cookie arl Deezer…" />
+              </label>
+              <label class="field">
+                <span>Débrideur Cloud <strong id="accDebridStatus" class="muted-text"></strong></span>
+                <select id="setDebridProvider" class="input-select">
+                  <option value="">Désactivé</option>
+                  <option value="realdebrid">Real-Debrid</option>
+                  <option value="alldebrid">AllDebrid</option>
+                  <option value="torbox">TorBox</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Clé API Débrideur (jamais réaffichée)</span>
+                <input id="setDebridApiKey" class="text-input" type="password" autocomplete="off" placeholder="Colle ta clé API Real-Debrid / AllDebrid / TorBox…" />
+              </label>
+            </div>
+
+            <label class="field mb-12">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <span>Compte YouTube · <code>cookies.txt</code> Netscape <strong id="accYoutubeStatus" class="muted-text"></strong></span>
+                <label class="btn btn-secondary btn-xs" style="cursor:pointer">
+                  📁 Importer cookies.txt
+                  <input id="importYoutubeCookiesFile" type="file" accept=".txt" style="display:none" />
+                </label>
+              </div>
+              <textarea id="setYoutubeCookies" class="text-input" rows="3" placeholder="# Netscape HTTP Cookie File… (laisser vide pour conserver l'existant)"></textarea>
+            </label>
+
+            <div class="form-actions">
+              <button type="button" id="clearMediaAccountsBtn" class="btn btn-danger-soft">Délier tous les comptes</button>
+              <button type="submit" class="btn btn-primary">Enregistrer les comptes</button>
+            </div>
+          </form>
+
+          <form id="authSettingsForm" class="card panel-card">
+            <div class="card-title-row mb-12">
+              <div>
+                <h2 class="section-heading no-margin">🔐 Sécurité du panel (Utilisateur &amp; Mot de passe)</h2>
+                <p class="muted-text">Indispensable si le panel est hébergé sur un VPS / accessible à distance. Ne redémarre pas le stream en cours.</p>
+              </div>
+              <input id="setAuthEnabled" type="checkbox" class="toggle-input" />
+            </div>
+
+            <div class="form-grid-3">
+              <label class="field">
+                <span>Nom d'utilisateur</span>
+                <input id="setAuthUsername" class="text-input" type="text" autocomplete="off" placeholder="admin" />
+              </label>
+              <label class="field">
+                <span>Nouveau mot de passe</span>
+                <input id="setAuthPassword" class="text-input" type="password" autocomplete="new-password" placeholder="Min. 4 caractères" />
+              </label>
+              <label class="field">
+                <span>Confirmer le mot de passe</span>
+                <input id="setAuthPasswordConfirm" class="text-input" type="password" autocomplete="new-password" placeholder="Répéter le mot de passe" />
+              </label>
+            </div>
+            <p id="authStatusHint" class="muted-text mt-8"></p>
+
+            <div class="form-actions">
+              <button type="button" id="revokeSessionsBtn" class="btn btn-secondary">Déconnecter les autres appareils</button>
+              <button type="submit" class="btn btn-primary">Enregistrer la sécurité</button>
+            </div>
+          </form>
+
+          <!-- Bloc : Télécommande Smartphone (Wi-Fi local + QR Code + PWA) -->
+          <div class="card panel-card">
+            <div class="card-title-row mb-12">
+              <div>
+                <h2 class="section-heading no-margin">📱 Télécommande Smartphone (Wi-Fi local &amp; QR Code)</h2>
+                <p class="muted-text">Contrôle le panel depuis ton téléphone sur le même Wi-Fi (zapping, volume, pause, file). Compatible ajout sur l'écran d'accueil (PWA).</p>
+              </div>
+              <input id="setLanAccessEnabled" type="checkbox" class="toggle-input" />
+            </div>
+
+            <div class="remote-qr-layout">
+              <div id="remoteQrBox" class="remote-qr-box" aria-label="QR Code d'accès Wi-Fi"></div>
+              <div class="remote-qr-info">
+                <div class="remote-status-row">
+                  <span id="remoteBindBadge" class="badge-pill">Local uniquement (127.0.0.1)</span>
+                  <span id="remoteAuthWarn" class="badge-pill"></span>
+                </div>
+
+                <label class="field mt-8">
+                  <span>URL à ouvrir / scanner sur ton smartphone</span>
+                  <div class="remote-url-row">
+                    <input id="remotePrimaryUrl" class="text-input mono" type="text" readonly />
+                    <button type="button" id="copyRemoteUrlBtn" class="btn btn-secondary btn-sm">Copier</button>
+                  </div>
+                </label>
+
+                <div id="remoteLanUrls" class="remote-lan-urls mt-8"></div>
+
+                <details class="remote-firewall-details mt-12">
+                  <summary>🔥 Si le téléphone ne charge pas : autoriser le port dans le Pare-feu Windows</summary>
+                  <p class="muted-text mt-8">Exécute cette commande dans PowerShell (en tant qu'administrateur) une seule fois :</p>
+                  <div class="firewall-cmd-box mt-8">
+                    <code id="remoteFirewallCmd" class="mono"></code>
+                    <button type="button" id="copyFirewallCmdBtn" class="btn btn-secondary btn-sm">Copier</button>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bloc : Sauvegarde & Restauration (.json) -->
+          <div class="card panel-card">
+            <h2 class="section-heading">💾 Sauvegarde &amp; Restauration (.json)</h2>
+            <p class="section-desc">Exporte en 1 clic tes favoris, playlists, programmations, dossiers locaux, historique, paramètres et statistiques. <strong>Aucun mot de passe, token Discord, cookie ou clé API n'est inclus</strong> dans le fichier exporté.</p>
+            <div class="backup-actions-row">
+              <button type="button" id="exportBackupBtn" class="btn btn-primary">⬇ Exporter la sauvegarde (.json)</button>
+              <label class="btn btn-secondary backup-import-label">
+                <span>⬆ Importer une sauvegarde (.json)</span>
+                <input id="importBackupFile" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+            </div>
+            <p id="backupStatusText" class="muted-text mt-8"></p>
+          </div>
+
+          <!-- Bloc 5 : Multi-sources IPTV (Profils Xtream / M3U) -->
+          <div class="card panel-card">
+            <h2 class="section-heading">📡 Sources IPTV (Multi-profils)</h2>
+            <p class="section-desc">Ajoutez plusieurs abonnements Xtream Codes ou listes M3U de secours et basculez à chaud sans éditer le <code>.env</code>.</p>
+
+            <div id="iptvProfilesList" class="access-list mb-12"></div>
+
+            <form id="addProfileForm" class="profile-add-form">
+              <div class="form-grid-3">
+                <label class="field">
+                  <span>Nom du profil</span>
+                  <input id="profName" class="text-input" type="text" placeholder="ex: Serveur Secours" required />
+                </label>
+                <label class="field">
+                  <span>Type</span>
+                  <select id="profMode" class="input-select">
+                    <option value="xtream">Xtream Codes</option>
+                    <option value="m3u">Playlist M3U / M3U8</option>
+                  </select>
+                </label>
+                <label class="field" id="profM3uField" style="display:none;">
+                  <span>URL M3U</span>
+                  <input id="profM3uUrl" class="text-input" type="url" placeholder="https://.../playlist.m3u" />
+                </label>
+                <label class="field" id="profHostField">
+                  <span>Hôte Xtream</span>
+                  <input id="profHost" class="text-input" type="url" placeholder="http://serveur.com:8080" />
+                </label>
+                <label class="field" id="profUserField">
+                  <span>Identifiant Xtream</span>
+                  <input id="profUser" class="text-input" type="text" placeholder="utilisateur" />
+                </label>
+                <label class="field" id="profPassField">
+                  <span>Mot de passe Xtream</span>
+                  <input id="profPass" class="text-input" type="password" placeholder="mot de passe" />
+                </label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-secondary">+ Ajouter ce profil IPTV</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Bloc 5 : Aide-mémoire raccourcis clavier -->
+          <div class="card panel-card">
+            <h2 class="section-heading">⌨️ Raccourcis clavier du panel</h2>
+            <div class="shortcuts-grid">
+              <div class="shortcut-chip"><kbd>/</kbd><span>Rechercher une chaîne</span></div>
+              <div class="shortcut-chip"><kbd>Espace</kbd><span>Pause / Reprendre VOD</span></div>
+              <div class="shortcut-chip"><kbd>←</kbd> / <kbd>→</kbd><span>Reculer / Avancer de 15 s</span></div>
+              <div class="shortcut-chip"><kbd>↑</kbd> / <kbd>↓</kbd><span>Volume ±10 %</span></div>
+              <div class="shortcut-chip"><kbd>M</kbd><span>Muet / Rétablir le son</span></div>
+              <div class="shortcut-chip"><kbd>Esc</kbd><span>Fermer les fenêtres</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 4 : STATS (WRAPPED) ===================== -->
+      <section id="tab-stats" class="tab-panel">
+        <div class="stats-stack">
+          <div class="card panel-card stats-hero-card">
+            <div class="card-title-row mb-12">
+              <div>
+                <h2 class="section-heading no-margin">📊 Tes Statistiques (« Wrapped »)</h2>
+                <p id="statSinceLabel" class="muted-text">Suivi automatique du temps de visionnage et d'écoute sur Discord.</p>
+              </div>
+              <div class="card-actions-inline">
+                <button type="button" id="refreshStatsBtn" class="btn btn-secondary btn-sm">↻ Actualiser</button>
+                <button type="button" id="resetStatsBtn" class="btn btn-danger-soft btn-sm">🗑 Réinitialiser</button>
+              </div>
+            </div>
+
+            <div class="stats-kpi-grid">
+              <div class="stats-kpi-card stats-kpi-primary">
+                <span class="stats-kpi-label">Temps cumulé</span>
+                <strong id="statTotalTime" class="stats-kpi-value">0 min</strong>
+              </div>
+              <div class="stats-kpi-card">
+                <span class="stats-kpi-label">Lancements</span>
+                <strong id="statTotalPlays" class="stats-kpi-value">0</strong>
+              </div>
+              <div class="stats-kpi-card">
+                <span class="stats-kpi-label">Source favorite</span>
+                <strong id="statTopPlatform" class="stats-kpi-value">—</strong>
+              </div>
+              <div class="stats-kpi-card">
+                <span class="stats-kpi-label">Titres uniques</span>
+                <strong id="statUniqueCount" class="stats-kpi-value">0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="card panel-card">
+              <h2 class="section-heading">📅 Activité des 14 derniers jours</h2>
+              <div id="statsDailyChart" class="stats-daily-bars">
+                <div class="muted-text">Aucune donnée pour le moment.</div>
+              </div>
+            </div>
+
+            <div class="card panel-card">
+              <h2 class="section-heading">🧩 Répartition par plateforme</h2>
+              <div id="statsPlatformsList" class="stats-platforms-list">
+                <div class="muted-text">Aucune plateforme enregistrée.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="card panel-card">
+              <h2 class="section-heading">🎵 Top Musique &amp; Radios</h2>
+              <div id="statsTopMusic" class="stats-top-list">
+                <div class="muted-text">Aucune écoute musicale enregistrée.</div>
+              </div>
+            </div>
+
+            <div class="card panel-card">
+              <h2 class="section-heading">📺 Top Chaînes, Films, Animes &amp; Lives</h2>
+              <div id="statsTopVideo" class="stats-top-list">
+                <div class="muted-text">Aucun visionnage vidéo enregistré.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== TAB 5 : JOURNAL ===================== -->
+      <section id="tab-journal" class="tab-panel">
+        <div class="journal-stack">
+          <div class="card panel-card">
+            <h2 class="section-heading">Événements</h2>
+            <div id="eventsList" class="events-list">
+              <div class="muted-text">Aucun événement récent.</div>
+            </div>
+          </div>
+
+          <div class="card panel-card">
+            <div class="card-title-row mb-12">
+              <h2 class="section-heading no-margin">Logs du process</h2>
+              <div class="logs-controls">
+                <label class="inline-switch">
+                  <span>Suivre les logs</span>
+                  <input id="followLogsToggle" type="checkbox" class="toggle-input" checked />
+                </label>
+                <button id="clearLogsBtn" class="btn btn-secondary btn-sm">Effacer</button>
+              </div>
+            </div>
+            <div id="logsTerminal" class="logs-terminal"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Series Episodes Modal -->
+  <div id="seriesModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="seriesModalTitle" class="modal-title">Série</h3>
+          <p id="seriesModalPlot" class="modal-sub"></p>
+        </div>
+        <button id="closeSeriesModal" class="icon-btn" aria-label="Fermer">✕</button>
+      </div>
+      <div id="seriesSeasonsBar" class="seasons-bar"></div>
+      <div id="seriesEpisodesList" class="episodes-list"></div>
+    </div>
+  </div>
+
+  <!-- EPG Guide TV Modal -->
+  <div id="epgModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="epgModalTitle" class="modal-title">Guide TV (EPG)</h3>
+          <p id="epgModalSub" class="modal-sub">Programmes en cours et à venir</p>
+        </div>
+        <button id="closeEpgModal" class="icon-btn" aria-label="Fermer">✕</button>
+      </div>
+      <div id="epgModalList" class="episodes-list"></div>
+      <div class="form-actions">
+        <button type="button" id="epgPlayChannelBtn" class="btn btn-primary">▶ Diffuser cette chaîne</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom URL / Local File Modal -->
+  <div id="customUrlModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">🔗 Diffuser une URL ou un fichier</h3>
+          <p class="modal-sub">Lien direct <code>.m3u8</code>, <code>.mp4</code>, <code>.mkv</code>, flux HTTP/RTMP ou chemin local.</p>
+        </div>
+        <button id="closeCustomUrlModal" class="icon-btn" aria-label="Fermer">✕</button>
+      </div>
+      <form id="customUrlForm" class="modal-form">
+        <label class="field">
+          <span>URL ou chemin du fichier</span>
+          <input id="customUrlInput" class="text-input" type="text" placeholder="https://exemple.com/video.mp4 ou C:\Videos\film.mkv" required />
+        </label>
+        <label class="field">
+          <span>Titre affiché (optionnel)</span>
+          <input id="customUrlTitleInput" class="text-input" type="text" placeholder="ex: Match Ligue des Champions" />
+        </label>
+        <div class="form-actions">
+          <button type="button" id="customUrlQueueBtn" class="btn btn-secondary">+ File d'attente</button>
+          <button type="submit" class="btn btn-primary">▶ Diffuser maintenant</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scheduler Modal -->
+  <div id="scheduleModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">📅 Programmer une diffusion</h3>
+          <p class="modal-sub">Le bot rejoindra le salon vocal et lancera automatiquement la chaîne à l'heure prévue.</p>
+        </div>
+        <button id="closeScheduleModal" class="icon-btn" aria-label="Fermer">✕</button>
+      </div>
+      <form id="scheduleForm" class="modal-form">
+        <label class="field">
+          <span>Nom de la chaîne IPTV (ou mot-clé exact)</span>
+          <input id="schChannelName" class="text-input" type="text" placeholder="ex: CANAL+ FOOT FHD" required />
+        </label>
+        <label class="field">
+          <span>Date &amp; heure de lancement</span>
+          <input id="schDateTime" class="text-input" type="datetime-local" required />
+        </label>
+        <label class="switch-row">
+          <div>
+            <strong>Répéter tous les jours</strong>
+            <p class="muted-text">Relance automatiquement à la même heure chaque jour.</p>
+          </div>
+          <input id="schRepeatDaily" type="checkbox" class="toggle-input" />
+        </label>
+        <div class="form-actions">
+          <button type="button" id="schUseCurrentBtn" class="btn btn-secondary">Chaîne en cours</button>
+          <button type="submit" class="btn btn-primary">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Music Collection Modal (Album / Playlist Spotify & Deezer) -->
+  <div id="musicCollectionModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="musicColTitle" class="modal-title">Album / Playlist</h3>
+          <p id="musicColSub" class="modal-sub"></p>
+        </div>
+        <button id="closeMusicColModal" class="icon-btn" aria-label="Fermer">✕</button>
+      </div>
+      <div class="form-actions" style="margin-top:0;margin-bottom:12px">
+        <button type="button" id="musicColPlayAllBtn" class="btn btn-primary btn-sm">▶ Tout lire</button>
+        <button type="button" id="musicColQueueAllBtn" class="btn btn-secondary btn-sm">+ Tout mettre en file</button>
+      </div>
+      <div id="musicColTracksList" class="episodes-list"></div>
+    </div>
+  </div>
+
+  <!-- Sticky Mobile Quick-Remote Bar (visible uniquement sur smartphone quand un stream tourne) -->
+  <div id="mobileRemoteBar" class="mobile-remote-bar hidden" role="region" aria-label="Télécommande rapide">
+    <div class="mobile-remote-meta">
+      <span class="mobile-remote-dot"></span>
+      <span id="mobileRemoteTitle" class="mobile-remote-title">En lecture</span>
+      <span id="mobileRemoteVol" class="mobile-remote-vol mono">100%</span>
+    </div>
+    <div class="mobile-remote-actions">
+      <button type="button" id="mobPauseBtn" class="mob-btn hidden" title="Pause / Reprendre">⏸</button>
+      <button type="button" id="mobVolDownBtn" class="mob-btn" title="Volume -10%">🔉</button>
+      <button type="button" id="mobMuteBtn" class="mob-btn" title="Muet">🔊</button>
+      <button type="button" id="mobVolUpBtn" class="mob-btn" title="Volume +10%">🔊+</button>
+      <button type="button" id="mobNextBtn" class="mob-btn hidden" title="Suivant">⏭</button>
+      <button type="button" id="mobStopBtn" class="mob-btn mob-btn-danger" title="Arrêter">⏹</button>
+    </div>
+  </div>
+
+  <!-- Modal Fiche Média (Synopsis, Note & Bande-annonce dans le vocal) -->
+  <div id="mediaDetailsModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="detailsModalTitle" class="modal-title">Fiche média</h3>
+          <p id="detailsModalSub" class="modal-sub"></p>
+        </div>
+        <button id="closeDetailsModal" class="icon-btn" aria-label="Fermer">✕</button>
+      </div>
+      <div class="details-modal-body">
+        <img id="detailsPoster" class="details-poster hidden" alt="Affiche" />
+        <div>
+          <div id="detailsMeta" class="muted-text"></div>
+          <div id="detailsGenres" class="details-genres"></div>
+          <p id="detailsSynopsis" class="details-synopsis">Chargement…</p>
+          <div class="details-actions">
+            <button type="button" id="detailsTrailerBtn" class="btn btn-primary btn-sm hidden">🎬 Lancer la bande-annonce dans le vocal</button>
+            <button type="button" id="detailsPlayBtn" class="btn btn-secondary btn-sm hidden">▶ Lancer le média</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast container -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script type="module" src="/app.js?v=20261124c"></script>
+</body>
+</html>
