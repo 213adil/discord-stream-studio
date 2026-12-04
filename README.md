@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬 Discord Stream Studio — All-in-One Go Live Media Streamer
+# 🎬 Discord Stream Studio
 
 **Ultra-low-latency Discord Go Live streamer (1080p @ 30/50/60 FPS, H.264 NVENC/x264 + DAVE E2EE) for Twitch, YouTube, Kick, Music, Radios, Local Videos, Cloud Debrid & IPTV — with a zero-dependency real-time SPA Web Control Panel & PWA Smartphone Remote.**
 
@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-6d6af8.svg)](LICENSE)
 [![Docker Ready](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 [![Frontend: Zero Dependencies](https://img.shields.io/badge/Frontend-Zero%20Bundler%20SPA-10b981.svg)](#architecture)
-[![CI](https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer/actions/workflows/ci.yml/badge.svg)](https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer/actions/workflows/ci.yml)
+[![CI](https://github.com/213adil/discord-stream-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/213adil/discord-stream-studio/actions/workflows/ci.yml)
 
 **English** · [Français](README.fr.md)
 
@@ -67,8 +67,8 @@ Most Discord streaming scripts suffer from slow-motion playback on Windows, keyf
 ### Option A — Local (Windows / macOS / Linux)
 
 ```bash
-git clone https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer.git
-cd Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer
+git clone https://github.com/213adil/discord-stream-studio.git
+cd discord-stream-studio
 npm install
 cp .env.example .env   # Fill USER_TOKEN, OWNER_ID, and your IPTV/media settings
 npm start
@@ -79,8 +79,8 @@ Open **`http://127.0.0.1:3000`** in your browser.
 ### Option B — Docker Compose (Recommended for VPS / NAS / Self-Hosting)
 
 ```bash
-git clone https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer.git
-cd Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer
+git clone https://github.com/213adil/discord-stream-studio.git
+cd discord-stream-studio
 cp .env.example .env   # Fill USER_TOKEN, OWNER_ID, WEB_AUTH_USER & WEB_AUTH_PASS
 docker compose up -d
 ```

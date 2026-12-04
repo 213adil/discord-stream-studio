@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬 Discord Stream Studio — Streamer Média & Live Tout-en-Un pour Discord
+# 🎬 Discord Stream Studio
 
 [English](README.md) · **Français**
 
