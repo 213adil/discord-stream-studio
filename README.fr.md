@@ -1,17 +1,38 @@
 <div align="center">
 
-# 📺 Discord IPTV & Multi-Media Streamer
+# 🎬 Discord Stream Studio — Streamer Média & Live Tout-en-Un pour Discord
 
 [English](README.md) · **Français**
 
 </div>
 
-Application **Node.js (ESM, zéro bundler)** robuste, basse latence et multiplateforme (**Windows**, **Ubuntu Linux** & **Docker**) permettant de diffuser des flux vidéo et audio dans un salon vocal Discord (**Go Live WebRTC H.264/VP8 + DAVE E2EE**, ou mode **Audio seul** sans partage d'écran pour la musique), pilotée par un **panel web SPA temps réel (SSE)** et par des **commandes texte Discord**.
+Application **Node.js (ESM, zéro bundler)** robuste, basse latence et multiplateforme (**Windows**, **Ubuntu Linux** & **Docker**) permettant de diffuser **toutes vos sources vidéo et audio** (Twitch, YouTube, Kick, Musique, Radios FM, ARTE, Animes, Vidéos locales, Cloud Debrid & IPTV) dans un salon vocal Discord (**Go Live WebRTC H.264/VP8 + DAVE E2EE**, ou mode **Audio seul** sans partage d'écran pour la musique), pilotée par un **panel web SPA temps réel (SSE)** et par des **commandes texte Discord**.
 
 > ⚠️ **Avertissement légal & Conditions d'Utilisation :**
 > - Ce projet est fourni à des fins **personnelles et éducatives uniquement**.
 > - L'automatisation d'un compte utilisateur Discord (selfbot) est contraire aux Conditions d'Utilisation de Discord et expose le compte utilisé à un risque de suspension. Utilisez exclusivement un compte secondaire dédié, à vos propres risques.
 > - Ce dépôt est un **lecteur / passerelle média générique** : il ne fournit **aucune playlist IPTV, aucun identifiant, ni aucun contenu protégé**. Utilisez uniquement des flux et contenus dont vous disposez légitimement des droits.
+
+---
+
+## 📸 Aperçu de l'interface
+
+<p align="center">
+  <img src="docs/screenshots/now-playing.png" alt="Discord Stream Studio — Lecture, Stream Deck & Hub Médias" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/stats-wrapped.png" alt="Statistiques Wrapped" width="100%" />
+      <p align="center"><sub><b>Statistiques « Wrapped »</b> — Activité 14 jours & répartition par plateforme</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/remote-settings.png" alt="Télécommande Smartphone Wi-Fi & Sécurité" width="100%" />
+      <p align="center"><sub><b>Télécommande Wi-Fi (PWA)</b> — QR Code hors-ligne, Auth & Backup sans secrets</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 

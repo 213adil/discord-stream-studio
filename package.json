@@ -1,7 +1,7 @@
 {
   "name": "discord-iptv-streamer",
   "version": "1.0.0",
-  "description": "Streamer IPTV (Xtream Codes / M3U) haute performance vers Discord Go Live via FFmpeg et WebRTC",
+  "description": "All-in-one ultra-low-latency Discord Go Live Media Streamer (Twitch, YouTube, IPTV, Music, Local & Cloud) with zero-dependency real-time SPA Web Panel",
   "license": "MIT",
   "type": "module",
   "main": "src/index.js",

@@ -1,8 +1,8 @@
 <div align="center">
 
-# 📺 Discord IPTV & Multi-Media Streamer
+# 🎬 Discord Stream Studio — All-in-One Go Live Media Streamer
 
-**Ultra-low-latency Discord Go Live streamer (1080p @ 30/50/60 FPS, H.264 NVENC/x264 + DAVE E2EE) with a zero-dependency real-time SPA Web Control Panel, PWA Smartphone Remote, and Discord commands.**
+**Ultra-low-latency Discord Go Live streamer (1080p @ 30/50/60 FPS, H.264 NVENC/x264 + DAVE E2EE) for Twitch, YouTube, Kick, Music, Radios, Local Videos, Cloud Debrid & IPTV — with a zero-dependency real-time SPA Web Control Panel & PWA Smartphone Remote.**
 
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-6d6af8.svg)](LICENSE)
@@ -21,9 +21,30 @@
 
 ---
 
+## 📸 Interface Preview
+
+<p align="center">
+  <img src="docs/screenshots/now-playing.png" alt="Discord Stream Studio — Now Playing, Stream Deck & Media Hub" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/screenshots/stats-wrapped.png" alt="Wrapped Stats Dashboard" width="100%" />
+      <p align="center"><sub><b>Wrapped Stats Dashboard</b> — 14-day activity, platform breakdown & top played</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/screenshots/remote-settings.png" alt="Smartphone Wi-Fi Remote & Security" width="100%" />
+      <p align="center"><sub><b>PWA Smartphone Wi-Fi Remote</b> — Offline QR Code, Auth & Secret-Free Backup</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## ✨ Why This Project?
 
-Most Discord streaming scripts suffer from slow-motion playback on Windows, keyframe stutters on Discord WebRTC, massive buffer lag, or clunky CLI-only interfaces. **Discord IPTV & Multi-Media Streamer** solves all of them out of the box:
+Most Discord streaming scripts suffer from slow-motion playback on Windows, keyframe stutters on Discord WebRTC, massive buffer lag, or clunky CLI-only interfaces. **Discord Stream Studio** solves all of them out of the box:
 
 | Category | Highlights |
 | --- | --- |
