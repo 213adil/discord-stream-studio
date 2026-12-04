@@ -14,7 +14,7 @@ import {
 } from "@dank074/discord-video-stream";
 import { createLogger, sanitizeSecrets } from "../utils/logger.js";
 import { assertSafeOutboundUrl, hasEmbeddedCredentials } from "../utils/urlSecurity.js";
-import { resolveQualityPreset } from "../config/config.js";
+import { resolveQualityPreset } from "../config/qualityPresets.js";
 import { generateSyncedAssFile } from "./mediaProvidersService.js";
 import {
   BENIGN_FFMPEG_PATTERNS,
