@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-6d6af8.svg)](LICENSE)
 [![Docker Ready](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 [![Frontend: Zero Dependencies](https://img.shields.io/badge/Frontend-Zero%20Bundler%20SPA-10b981.svg)](#architecture)
-[![CI](https://github.com/213adil/discord-iptv-streamer/actions/workflows/ci.yml/badge.svg)](https://github.com/213adil/discord-iptv-streamer/actions/workflows/ci.yml)
+[![CI](https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer/actions/workflows/ci.yml/badge.svg)](https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer/actions/workflows/ci.yml)
 
 **English** · [Français](README.fr.md)
 
@@ -67,8 +67,8 @@ Most Discord streaming scripts suffer from slow-motion playback on Windows, keyf
 ### Option A — Local (Windows / macOS / Linux)
 
 ```bash
-git clone https://github.com/213adil/discord-iptv-streamer.git
-cd discord-iptv-streamer
+git clone https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer.git
+cd Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer
 npm install
 cp .env.example .env   # Fill USER_TOKEN, OWNER_ID, and your IPTV/media settings
 npm start
@@ -79,8 +79,8 @@ Open **`http://127.0.0.1:3000`** in your browser.
 ### Option B — Docker Compose (Recommended for VPS / NAS / Self-Hosting)
 
 ```bash
-git clone https://github.com/213adil/discord-iptv-streamer.git
-cd discord-iptv-streamer
+git clone https://github.com/213adil/Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer.git
+cd Discord-Stream-Studio-All-in-One-Go-Live-Media-Streamer
 cp .env.example .env   # Fill USER_TOKEN, OWNER_ID, WEB_AUTH_USER & WEB_AUTH_PASS
 docker compose up -d
 ```
