@@ -22,7 +22,8 @@ export function isBlockedLocalFolderPath(rawPath) {
   const clean = String(rawPath || "").trim().replace(/^["']|["']$/g, "");
   if (!clean || clean.includes("\0")) return true;
   const rawPosix = clean.replaceAll("\\", "/").toLowerCase().replace(/\/+$/, "");
-  if (!rawPosix) return true;
+  // Bloque la racine "/" et toute racine de lecteur Windows ("C:\", "D:/") sur tous les OS
+  if (!rawPosix || /^[a-z]:$/i.test(rawPosix)) return true;
 
   const resolved = path.resolve(clean);
   if (resolved === path.parse(resolved).root) return true;

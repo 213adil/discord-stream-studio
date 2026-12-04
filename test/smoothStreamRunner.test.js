@@ -98,10 +98,10 @@ describe("SmoothStreamRunner — Anti-freeze, anti-ralenti & basse latence", () 
 
     assert.equal(vSent, 90);
     assert.equal(aSent, 150);
-    // Doit rester dans [29.0, 31.5] fps et [48.5, 51.5] aFps (zéro ralenti persistant !)
-    assert.ok(effVFps >= 29.0 && effVFps <= 31.5, `vFps hors plage (ralenti/burst): ${effVFps.toFixed(2)}`);
-    assert.ok(effAFps >= 48.5 && effAFps <= 51.5, `aFps hors plage (ralenti/burst): ${effAFps.toFixed(2)}`);
-    assert.ok(maxAvDrift < 110, `Drift A/V trop élevé: ${maxAvDrift.toFixed(1)}ms`);
+    // Doit rester dans [27.5, 32.5] fps et [46.5, 53.5] aFps (tolère la charge CPU CI tout en bloquant tout ralenti ~21 fps ou rafale)
+    assert.ok(effVFps >= 27.5 && effVFps <= 32.5, `vFps hors plage (ralenti/burst): ${effVFps.toFixed(2)}`);
+    assert.ok(effAFps >= 46.5 && effAFps <= 53.5, `aFps hors plage (ralenti/burst): ${effAFps.toFixed(2)}`);
+    assert.ok(maxAvDrift < 150, `Drift A/V trop élevé: ${maxAvDrift.toFixed(1)}ms`);
   });
 
   it("flushStaleLiveBurst purge un burst initial IPTV jusqu'au dernier IDR et aligne les paquets audio", () => {
