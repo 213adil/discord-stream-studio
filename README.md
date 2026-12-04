@@ -1,139 +1,75 @@
-# Discord IPTV & Multi-Media Streamer
+<div align="center">
 
-Application **Node.js (ESM, zéro bundler)** robuste, basse latence et multiplateforme (**Windows** & **Ubuntu Linux**) permettant de diffuser des flux vidéo et audio dans un salon vocal Discord (**Go Live WebRTC H.264/VP8 + DAVE E2EE**, ou mode **Audio seul** sans partage d'écran pour la musique), pilotée par un **panel web SPA temps réel (SSE)** et par des **commandes texte Discord**.
+# 📺 Discord IPTV & Multi-Media Streamer
 
-> ⚠️ **Avertissement légal & Conditions d'Utilisation :**
-> - Ce projet est fourni à des fins **personnelles et éducatives uniquement**.
-> - L'automatisation d'un compte utilisateur Discord (selfbot) est contraire aux Conditions d'Utilisation de Discord et expose le compte utilisé à un risque de suspension. Utilisez exclusivement un compte secondaire dédié, à vos propres risques.
-> - Ce dépôt est un **lecteur / passerelle média générique** : il ne fournit **aucune playlist IPTV, aucun identifiant, ni aucun contenu protégé**. Utilisez uniquement des flux et contenus dont vous disposez légitimement des droits.
+**Ultra-low-latency Discord Go Live streamer (1080p @ 30/50/60 FPS, H.264 NVENC/x264 + DAVE E2EE) with a zero-dependency real-time SPA Web Control Panel, PWA Smartphone Remote, and Discord commands.**
 
----
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-6d6af8.svg)](LICENSE)
+[![Docker Ready](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+[![Frontend: Zero Dependencies](https://img.shields.io/badge/Frontend-Zero%20Bundler%20SPA-10b981.svg)](#architecture)
+[![CI](https://github.com/213adil/discord-iptv-streamer/actions/workflows/ci.yml/badge.svg)](https://github.com/213adil/discord-iptv-streamer/actions/workflows/ci.yml)
 
-## Fonctionnalités principales
+**English** · [Français](README.fr.md)
 
-### Diffusion & Moteur FFmpeg / WebRTC
-- **Go Live WebRTC** 720p / 1080p, 30 / 50 / 60 FPS (mode **Auto-FPS Sport / Gaming**), codecs **H.264** (`libx264`, **NVIDIA NVENC**, **Intel QSV**, **AMD AMF**, **VAAPI**) ou **VP8**.
-- **Mode Musique Audio seul** (par défaut, ~0.5 % CPU sans partage d'écran) ou **Carte TV Musique** pré-rendue en PNG avec pochette floutée et paroles synchronisées **LRCLIB** (`.ass`).
-- **Contrôle VOD avancé** : seek rapide, reprise automatique, pistes audio et sous-titres, volume dynamique (0–200 %), enchaînement automatique des épisodes (`seriesContext`), file d'attente (queue, shuffle, boucle) et playlists sauvegardées.
-- **Overlays live** : masquage de logo / watermark multi-zones (`drawbox`) et texte à l'écran fixe ou défilant (`drawtext`).
-- **Télémétrie temps réel** : FPS, bitrate, vitesse FFmpeg, diagnostics WebRTC et suivi de l'audience vocale.
+</div>
 
-### Sources médias intégrées
-- **IPTV** : Xtream Codes (Live, VOD, Séries, Animes, EPG, infos abonnement) & playlists M3U/M3U8, multi-profils basculables à chaud.
-- **Plateformes Live & Vidéo** : Twitch, Kick, YouTube (InnerTube + `yt-dlp` auto-géré), ARTE.tv (Player v2 HLS), Animes officiels gratuits (YouTube ADN / Crunchyroll FR / Ani-One & France.tv), Clips Rapides (TikTok, X, Reddit, Instagram Reels, Twitch Clips, Vimeo, Dailymotion).
-- **Musique & Radio** : YouTube Music, Spotify, Deezer, SoundCloud et Radios FM / Webradios (sélection FR/Lofi + Radio Browser).
-- **Bibliothèque personnelle** : **Vidéothèque locale** (explorateur de dossiers PC avec tri naturel des épisodes `E1, E2, ..., E10`) et **Cloud Debrid personnel** (Real-Debrid, AllDebrid, TorBox — uniquement votre propre cloud).
-
-### Panel Web SPA, Sécurité & Automatisations
-- **Interface temps réel** via Server-Sent Events (SSE), sans dépendance frontend ni étape de build.
-- **Télécommande Smartphone Wi-Fi (PWA + QR Code SVG hors-ligne)** : bascule à chaud `127.0.0.1` ↔ `0.0.0.0`, barre de télécommande mobile sticky.
-- **Authentification optionnelle** : hachage `scrypt`, cookie de session signé HMAC-SHA256 (`HttpOnly`), protection anti-bruteforce par IP.
-- **Automatisations** : Sleep timer, auto-stop lorsque le salon vocal est vide, programmations planifiées (Scheduler), statut/présence Discord personnalisable.
-- **Statistiques « Wrapped » & Sauvegarde** : tableau de bord d'écoute/visionnage (HTML/CSS pur) + export/import `.json` garanti sans aucun secret.
+> ⚠️ **Legal & Discord Terms of Service Disclaimer:**
+> - This project is provided for **personal and educational use only**.
+> - Automating a Discord user account (selfbot) violates Discord's Terms of Service and may result in account suspension. Use a dedicated secondary account at your own risk.
+> - This repository is a **generic media player / streaming gateway**: it contains **no IPTV playlists, no credentials, and no copyrighted content**. Only stream sources you are legally authorized to access.
 
 ---
 
-## Architecture du projet
+## ✨ Why This Project?
 
-```text
-discord-iptv-streamer/
-├── package.json
-├── LICENSE
-├── .env.example
-├── README.md
-├── AGENTS.md
-├── deploy/
-│   └── discord-iptv.service                # Service systemd Ubuntu
-├── scripts/
-│   └── test-pipeline.js                    # Test bout-en-bout FFmpeg -> NUT -> Demuxer
-├── test/                                   # Suite de tests unitaires & d'intégrité (node:test)
-│   ├── authService.test.js
-│   ├── ffmpegArgs.test.js
-│   ├── iptvService.test.js
-│   ├── localLibraryService.test.js
-│   ├── mediaAndUtils.test.js
-│   ├── projectIntegrity.test.js
-│   ├── smoothStreamRunner.test.js
-│   ├── stateStore.test.js
-│   ├── studioFeatures.test.js
-│   └── webServer.test.js
-└── src/
-    ├── index.js                            # Point d'entrée & cycle de vie global
-    ├── config/
-    │   └── config.js                       # Lecture/validation .env & presets qualité
-    ├── commands/
-    │   └── commandHandler.js               # Commandes texte Discord (!iptv, !play, !music, ...)
-    ├── services/
-    │   ├── streamManager.js                # Orchestration WebRTC Go Live & FFmpeg
-    │   ├── recorderService.js              # Enregistrement & clips instantanés .mp4 (-c:v copy)
-    │   ├── stream/
-    │   │   ├── smoothStreamRunner.js       # Horloge A/V unifiée, porte IDR, pacing Windows/WebRTC
-    │   │   ├── intermissionCard.js         # Carte Pause/Entracte + aperçu live JPEG zéro-connexion
-    │   │   ├── ffmpegUtils.js              # Polices, drawtext, overlays, langues
-    │   │   ├── musicTvCard.js              # Pré-rendu PNG de la carte TV Musique
-    │   │   └── ffmpegArgs.js               # Construction des arguments FFmpeg (NVENC ULL / x264 / HLS)
-    │   ├── mediaProvidersService.js        # Façade unifiée des sources externes
-    │   ├── media/
-    │   │   ├── mediaUtils.js               # Constantes, LRC/ASS, helpers HTTP
-    │   │   ├── twitchProvider.js           # Twitch GQL & résolution flux
-    │   │   ├── youtubeProvider.js          # YouTube InnerTube & playlists
-    │   │   ├── musicProvider.js            # Deezer, YT Music, Spotify, SoundCloud, Radios, LRCLIB
-    │   │   ├── videoCatalogProvider.js     # ARTE.tv, Animes officiels, France.tv, Kick, Clips
-    │   │   └── metadataProvider.js         # Fiches AniList / iTunes / Wikipédia & bandes-annonces
-    │   ├── iptvService.js                  # Client Xtream Codes / M3U / EPG / recherche floue
-    │   ├── debridService.js                # Client REST Cloud Debrid personnel
-    │   ├── localLibraryService.js          # Explorateur vidéo local & tri naturel
-    │   ├── stateStore.js                   # Persistance JSON (data/panel-state.json) & backup
-    │   ├── automationService.js            # Sleep timer, salon vide, scheduler
-    │   ├── authService.js                  # Auth scrypt + HMAC + rate-limit IP
-    │   └── ytDlpHelper.js                  # Téléchargement/exécution automatique de yt-dlp
-    ├── utils/
-    │   ├── logger.js                       # Logs horodatés + masquage automatique des secrets
-    │   ├── qrCodeSvg.js                    # Générateur QR Code SVG pur JS (ISO/IEC 18004)
-    │   └── voiceHelper.js                  # Résolution salons vocaux & permissions Discord
-    └── web/
-        ├── webServer.js                    # Serveur HTTP natif + SSE + hot-rebind LAN
-        ├── routes/                         # Routeurs API REST découpés par domaine
-        │   ├── authRoutes.js
-        │   ├── iptvRoutes.js
-        │   ├── mediaRoutes.js
-        │   ├── localDebridRoutes.js
-        │   ├── playbackRoutes.js
-        │   └── systemRoutes.js
-        └── public/                         # Panel SPA zéro-dépendance (ES modules natifs)
-            ├── index.html
-            ├── app.js                      # Point d'entrée frontend (SSE, événements, bootstrap)
-            ├── styles.css                  # Manifeste CSS (@import)
-            ├── js/                         # core, playbackRender, iptvCatalog, mediaFeeds, statsAndRemote
-            └── css/                        # base, components, player-catalog, panels-modals, media-hubs, stats-remote-responsive
-```
+Most Discord streaming scripts suffer from slow-motion playback on Windows, keyframe stutters on Discord WebRTC, massive buffer lag, or clunky CLI-only interfaces. **Discord IPTV & Multi-Media Streamer** solves all of them out of the box:
+
+| Category | Highlights |
+| --- | --- |
+| **🚀 Broadcast-Grade Pipeline** | Unified `SharedPlaybackClock` with Windows 15.6 ms timer compensation, IDR A/V startup gate (0 ms skew), **NVIDIA NVENC ULL strict CBR** (peaks < 65 KB at 1080p60), tuned **x264 / QSV / AMF / VAAPI**, and HLS discontinuity immunity (`asetpts`). |
+| **🎨 Zero-Dependency SPA Panel** | Real-time **Server-Sent Events (SSE)** web control panel with 4 themes (*Default, OLED, Cinema, Neon*), live JPEG zero-connection preview, Quick Deck shortcuts, and **0 frontend build step**. |
+| **📱 Smartphone Wi-Fi Remote (PWA)** | One-click hot-rebind (`127.0.0.1` ↔ `0.0.0.0`) with an **offline pure-JS SVG QR Code** and sticky mobile remote bar. |
+| **📡 All-in-One Media Hub** | **IPTV** (Xtream Codes Live/VOD/Series/EPG + M3U/M3U8 multi-profiles), **Twitch**, **Kick**, **YouTube**, **ARTE.tv**, official free Anime catalogs, **Social Clips**, **Music** (YT Music, Spotify, Deezer, SoundCloud, FM Radios), **Local PC Video Library**, and **Personal Cloud Debrid** (Real-Debrid / AllDebrid / TorBox). |
+| **🎧 Audio-Only Music & TV Card** | Streams music in **Voice Audio-Only** (~0.5% CPU, no screen-share needed) or as a pre-rendered PNG **Music TV Card** with synced **LRCLIB** lyrics. |
+| **🎬 Studio Tools** | Instant **MP4 Recorder & Clipper** (`-c:v copy`, ~0% CPU), **Pause / Intermission Screen**, Watchdog auto-freeze recovery, live logo masking & scrolling text overlays, **Watch Party** (`!request` / `!voteskip`), **Wrapped Stats**, and secret-free `.json` Backup/Restore. |
+| **🔒 Security Hardened** | Optional `scrypt` + HMAC-SHA256 `HttpOnly` auth, anti-bruteforce rate-limiting, CSRF/Origin & CSP headers, SSRF outbound URL guard, `yt-dlp` CLI option guard (`--`), and automatic secret redaction in logs & backups. |
 
 ---
 
-## Installation & Démarrage
+## ⚡ Quick Start (3 Steps)
 
-### Prérequis
-- **Node.js v20+** (v22 LTS recommandée)
-- **FFmpeg** (ex. `winget install --id Gyan.FFmpeg -e` sous Windows, ou `sudo apt install -y ffmpeg` sous Ubuntu)
+### Prerequisites
+- **Node.js 20+** (v22 LTS recommended)
+- **FFmpeg** (`winget install --id Gyan.FFmpeg -e` on Windows · `sudo apt install -y ffmpeg` on Ubuntu/Debian)
 
-### Windows (développement / usage local)
+### Option A — Local (Windows / macOS / Linux)
 
-```powershell
+```bash
+git clone https://github.com/213adil/discord-iptv-streamer.git
+cd discord-iptv-streamer
 npm install
-copy .env.example .env
-# Renseignez USER_TOKEN, OWNER_ID et vos paramètres IPTV dans .env
+cp .env.example .env   # Fill USER_TOKEN, OWNER_ID, and your IPTV/media settings
 npm start
 ```
 
-Le panel web est ensuite accessible sur **`http://127.0.0.1:3000`** (et sur le réseau Wi-Fi local si la télécommande smartphone est activée dans **Paramètres**).
+Open **`http://127.0.0.1:3000`** in your browser.
 
-### Ubuntu Linux (déploiement 24/7 via `systemd`)
+### Option B — Docker Compose (Recommended for VPS / NAS / Self-Hosting)
+
+```bash
+git clone https://github.com/213adil/discord-iptv-streamer.git
+cd discord-iptv-streamer
+cp .env.example .env   # Fill USER_TOKEN, OWNER_ID, WEB_AUTH_USER & WEB_AUTH_PASS
+docker compose up -d
+```
+
+### Option C — Ubuntu Linux 24/7 (`systemd`)
 
 ```bash
 sudo apt update && sudo apt install -y ffmpeg build-essential python3 git curl
 npm install --omit=dev
-cp .env.example .env
-nano .env
+cp .env.example .env && nano .env
 
 sudo cp deploy/discord-iptv.service /etc/systemd/system/discord-iptv.service
 sudo systemctl daemon-reload
@@ -143,38 +79,77 @@ sudo journalctl -u discord-iptv -f
 
 ---
 
-## Tests & Vérifications
+## 🎮 Discord Commands (`!` prefix by default)
 
-```bash
-# Suite complète de tests unitaires, d'intégration HTTP et d'intégrité statique (isolée, sans toucher data/)
-npm test
+| Category | Commands |
+| --- | --- |
+| **IPTV & Search** | `!iptv <name\|#n>`, `!play <name>`, `!search <keyword>`, `!epg [channel]`, `!refresh` |
+| **External Sources** | `!url <link>`, `!twitch <channel>`, `!youtube <query\|link>`, `!music` / `!spotify` / `!deezer` / `!ytm <query\|link>` |
+| **Playback Control** | `!pause`, `!resume`, `!seek <mm:ss>`, `!volume <0-200>`, `!next`, `!stop`, `!leave` |
+| **Queue & Watch Party** | `!queue` / `!q`, `!request` / `!sr <query>`, `!voteskip` / `!vs` |
+| **Quality & System** | `!qualite <720p\|1080p> <30\|60>`, `!codec <h264\|vp8>`, `!timer <min\|off>`, `!status`, `!help` |
 
-# Test bout-en-bout du pipeline FFmpeg -> NUT -> LibavDemuxer -> SPSVUIRewriter
-npm run test:pipeline
-# Ou sur une vraie chaîne IPTV configurée dans .env :
-npm run test:pipeline -- "canal + foot"
+---
+
+## 🏗️ Architecture
+
+```text
+discord-iptv-streamer/
+├── Dockerfile & docker-compose.yml       # Production container with Node 22 + FFmpeg
+├── .github/workflows/ci.yml              # Automated test suite CI on push/PR
+├── .env.example                          # Clean environment template (zero secrets)
+├── deploy/discord-iptv.service           # Ubuntu systemd unit
+├── scripts/test-pipeline.js              # End-to-end FFmpeg -> NUT -> Demuxer check
+├── test/                                 # 46+ isolated unit, HTTP & security tests (node:test)
+└── src/
+    ├── index.js                          # Bootstrap & graceful lifecycle
+    ├── config/config.js                  # .env validation & quality presets
+    ├── commands/commandHandler.js        # Discord text commands & Watch Party
+    ├── services/
+    │   ├── streamManager.js              # Go Live WebRTC orchestration & watchdog
+    │   ├── recorderService.js            # Zero-reencode MP4 recorder & clipper
+    │   ├── stream/                       # smoothStreamRunner, ffmpegArgs, intermissionCard, musicTvCard
+    │   ├── media/                        # Twitch, YouTube, Music, ARTE, Kick, Clips, Metadata
+    │   ├── iptvService.js                # Xtream Codes / M3U / EPG / server-side series cache
+    │   ├── debridService.js              # Personal Cloud Debrid (Real-Debrid / AllDebrid / TorBox)
+    │   ├── localLibraryService.js        # Local video explorer & natural episode sorting
+    │   ├── stateStore.js                 # JSON persistence & secret-free backup/restore
+    │   ├── automationService.js          # Sleep timer, empty-voice auto-stop, scheduler
+    │   ├── authService.js                # scrypt + HMAC-SHA256 cookies + anti-bruteforce
+    │   └── ytDlpHelper.js                # Auto-managed yt-dlp binary & CLI-safe wrapper
+    ├── utils/                            # logger (secret redaction), urlSecurity (SSRF), qrCodeSvg
+    └── web/
+        ├── webServer.js                  # Native HTTP + SSE + CSRF/CSP/Security headers
+        ├── routes/                       # Modular REST API routers (6 domains)
+        └── public/                       # Zero-dependency ES-module SPA (HTML/CSS/JS)
 ```
 
 ---
 
-## Commandes Discord principales (`!` par défaut)
+## 🧪 Testing & Verification
 
-| Catégorie | Commandes |
-| :--- | :--- |
-| **IPTV & Recherche** | `!iptv <nom\|#n>`, `!play <nom>`, `!search <mot-clé>`, `!epg [chaîne]`, `!refresh` |
-| **Sources externes** | `!url <lien>`, `!twitch <chaîne>`, `!youtube <recherche\|lien>`, `!music` / `!spotify` / `!deezer` / `!ytm <recherche\|lien>` |
-| **Contrôle lecture** | `!pause`, `!resume`, `!seek <mm:ss>`, `!volume <0-200>`, `!next`, `!stop`, `!leave` |
-| **File & Watch Party** | `!queue` / `!q`, `!request` / `!sr <recherche>`, `!voteskip` / `!vs` |
-| **Qualité & Système** | `!qualite <720p\|1080p> <30\|60>`, `!codec <h264\|vp8>`, `!timer <min\|off>`, `!status`, `!help` |
+```bash
+# Full automated test suite (unit, HTTP integration, security hardening & static checks — isolated from data/)
+npm test
+
+# Real FFmpeg -> NUT -> LibavDemuxer -> SPSVUIRewriter pipeline benchmark
+npm run test:pipeline
+```
 
 ---
 
-## Sécurité & Confidentialité
+## 🔒 Security & Privacy
 
-- Ne publiez **jamais** votre fichier `.env` ni votre dossier `data/` (déjà ignorés dans `.gitignore`).
-- L'export de sauvegarde depuis l'onglet **Stats** génère un fichier `.json` garanti sans aucun secret (tokens, mots de passe, clés API et cookies sont exclus).
-- Si vous déployez le panel sur un VPS (`WEB_HOST=0.0.0.0`), activez impérativement `WEB_AUTH_USER` et `WEB_AUTH_PASS` (et placez-le idéalement derrière un reverse proxy HTTPS).
+- **Never commit `.env` or `data/`** (already excluded in `.gitignore`).
+- **Backup exports** from the **Stats** tab automatically strip all credentials, API keys, cookies, auth hashes, and Xtream stream URLs.
+- **VPS / LAN deployments:** always set `WEB_AUTH_USER` and `WEB_AUTH_PASS` (min. 8 characters) and put the panel behind an HTTPS reverse proxy (Nginx / Caddy) when exposing it outside localhost.
 
-## Licence
+---
 
-Distribué sous licence **MIT**. Voir [LICENSE](LICENSE) pour plus d'informations.
+## 📄 License
+
+Distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+<div align="center">
+  <sub>If you find this project useful, consider giving it a ⭐ on GitHub!</sub>
+</div>

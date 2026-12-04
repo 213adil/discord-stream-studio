@@ -1,0 +1,19 @@
+services:
+  discord-iptv-streamer:
+    build: .
+    container_name: discord-iptv-streamer
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - WEB_HOST=0.0.0.0
+      - WEB_PORT=3000
+      - FFMPEG_PATH=ffmpeg
+    ports:
+      # Par défaut exposé uniquement sur localhost (recommandé derrière un reverse proxy HTTPS).
+      # Pour un accès Wi-Fi local (télécommande smartphone), remplacez par "3000:3000" et activez WEB_AUTH_USER / WEB_AUTH_PASS.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/app/data
+      # Optionnel : montez un dossier vidéo local en lecture seule
+      # - /chemin/vers/vos/videos:/media/videos:ro

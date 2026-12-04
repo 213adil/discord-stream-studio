@@ -1,0 +1,14 @@
+.git
+.github
+.agents
+.idea
+AGENTS.md
+.env
+.env.*
+node_modules
+data
+test
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
