@@ -13,6 +13,7 @@ import {
   Utils,
 } from "@dank074/discord-video-stream";
 import { createLogger, sanitizeSecrets } from "../utils/logger.js";
+import { assertSafeOutboundUrl, hasEmbeddedCredentials } from "../utils/urlSecurity.js";
 import { resolveQualityPreset } from "../config/config.js";
 import { generateSyncedAssFile } from "./mediaProvidersService.js";
 import {
@@ -411,7 +412,12 @@ export class StreamManager {
     }
     const isNetwork = /^(https?|rtmps?|rtsp):\/\//i.test(cleanUrl);
     let finalTarget = cleanUrl;
-    if (!isNetwork) {
+    if (isNetwork) {
+      await assertSafeOutboundUrl(cleanUrl, {
+        allowPrivateLan: true,
+        allowedProtocols: ["http:", "https:", "rtmp:", "rtmps:", "rtsp:"],
+      });
+    } else {
       const resolvedPath = path.resolve(cleanUrl);
       const ext = path.extname(resolvedPath).toLowerCase();
       const allowedMediaExts = new Set([
@@ -1084,19 +1090,23 @@ export class StreamManager {
         title: qItem.name || "",
       });
     }
-    if (qItem.type === "episode" && (qItem.episode?.url || qItem.url)) {
-      const ep = qItem.episode || qItem;
-      return {
-        id: String(ep.id || qItem.id || Date.now()),
-        type: "episode",
-        name: qItem.name,
-        group: qItem.group || "Série",
-        logo: qItem.logo || "",
-        url: String(ep.url || qItem.url),
-        headers: {},
-      };
+    if (qItem.type === "episode" && this.iptvService) {
+      const sid = qItem.seriesId || qItem.episode?.seriesId || qItem.seriesContext?.seriesId;
+      const eid = qItem.episode?.id || qItem.id;
+      const resolved = await this.iptvService.resolveSeriesEpisode(sid, eid);
+      if (resolved) {
+        qItem.seriesContext = resolved.seriesContext;
+        return resolved.playable;
+      }
+      return null;
     }
     if (qItem.type === "custom" && qItem.url) {
+      if (/^(https?|rtmps?|rtsp):\/\//i.test(qItem.url)) {
+        await assertSafeOutboundUrl(qItem.url, {
+          allowPrivateLan: true,
+          allowedProtocols: ["http:", "https:", "rtmp:", "rtmps:", "rtsp:"],
+        });
+      }
       return {
         id: qItem.id || `url-${Date.now()}`,
         type: "custom",
@@ -1498,6 +1508,44 @@ export class StreamManager {
     };
   }
 
+  _sanitizeChannelForClient(ch) {
+    if (!ch || typeof ch !== "object") return null;
+    const safeSourceUrl =
+      ch.sourceUrl && /^https?:\/\//i.test(ch.sourceUrl) && !hasEmbeddedCredentials(ch.sourceUrl)
+        ? ch.sourceUrl
+        : ch.provider === "radio" && ch.url && /^https?:\/\//i.test(ch.url) && !hasEmbeddedCredentials(ch.url)
+          ? ch.url
+          : "";
+    const safeMusicMeta = ch.musicMeta
+      ? {
+          provider: ch.musicMeta.provider || "",
+          providerLabel: ch.musicMeta.providerLabel || "",
+          title: ch.musicMeta.title || "",
+          artist: ch.musicMeta.artist || "",
+          album: ch.musicMeta.album || "",
+          coverUrl: ch.musicMeta.coverUrl || "",
+          videoId: ch.musicMeta.videoId || "",
+          hasLyrics: Boolean(ch.musicMeta.hasLyrics || ch.musicMeta.assPath),
+        }
+      : undefined;
+
+    return {
+      id: ch.id,
+      seriesId: ch.seriesId || undefined,
+      type: ch.type,
+      provider: ch.provider || undefined,
+      name: ch.name,
+      group: ch.group || "",
+      logo: ch.logo || "",
+      isLive: ch.isLive,
+      isMusic: Boolean(ch.isMusic),
+      durationSec: ch.durationSec || 0,
+      clipPlatform: ch.clipPlatform || undefined,
+      sourceUrl: safeSourceUrl || undefined,
+      musicMeta: safeMusicMeta,
+    };
+  }
+
   getStatus() {
     const uptimeMs =
       this.state.startedAt && ["running", "reconnecting"].includes(this.state.status)
@@ -1513,7 +1561,7 @@ export class StreamManager {
     return {
       status: this.state.status,
       audioOnly: Boolean(this.state.audioOnly),
-      channel: this.state.channel,
+      channel: this._sanitizeChannelForClient(this.state.channel),
       voice: { ...this.voiceState },
       quality: { ...this.quality },
       baseQuality: { ...this.baseQuality },

@@ -11,6 +11,43 @@ const VIDEO_EXTS = new Set([".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".t
 const MAX_SCAN_DEPTH = 4;
 const MAX_FILES = 1000;
 
+const BLOCKED_LINUX_PREFIXES = [
+  "/etc", "/root", "/proc", "/sys", "/dev", "/boot", "/bin", "/sbin", "/usr", "/var",
+];
+
+/**
+ * Vérifie si un chemin de dossier pointe vers la racine ou un dossier système sensible (Windows + Linux).
+ */
+export function isBlockedLocalFolderPath(rawPath) {
+  const clean = String(rawPath || "").trim().replace(/^["']|["']$/g, "");
+  if (!clean || clean.includes("\0")) return true;
+  const rawPosix = clean.replaceAll("\\", "/").toLowerCase().replace(/\/+$/, "");
+  if (!rawPosix) return true;
+
+  const resolved = path.resolve(clean);
+  if (resolved === path.parse(resolved).root) return true;
+
+  const normalizedPosix = resolved.replaceAll("\\", "/").toLowerCase().replace(/\/+$/, "");
+  for (const candidate of [rawPosix, normalizedPosix]) {
+    if (
+      candidate === "c:/windows" ||
+      candidate.startsWith("c:/windows/") ||
+      candidate === "c:/program files" ||
+      candidate.startsWith("c:/program files/") ||
+      candidate === "c:/program files (x86)" ||
+      candidate.startsWith("c:/program files (x86)/")
+    ) {
+      return true;
+    }
+    for (const prefix of BLOCKED_LINUX_PREFIXES) {
+      if (candidate === prefix || candidate.startsWith(`${prefix}/`)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 const naturalCollator = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
 
 function formatBytes(bytes) {
@@ -64,13 +101,8 @@ export class LocalLibraryService {
     if (!clean) throw new Error("Chemin de dossier requis.");
     const resolved = path.resolve(clean);
 
-    // Empêche d'indexer la racine système entière
-    const lower = resolved.toLowerCase();
-    if (
-      resolved === path.parse(resolved).root ||
-      lower === "c:\\windows" ||
-      lower.startsWith("c:\\windows\\")
-    ) {
+    // Empêche d'indexer la racine système ou les répertoires sensibles (Windows & Linux)
+    if (isBlockedLocalFolderPath(resolved)) {
       throw new Error("Choisis un sous-dossier spécifique (ex. C:\\Users\\...\\Videos ou D:\\Animes).");
     }
 
@@ -84,7 +116,12 @@ export class LocalLibraryService {
       throw new Error(`Ce chemin n'est pas un dossier : ${resolved}`);
     }
 
-    const list = this.stateStore.addLocalFolder(resolved);
+    const realResolved = await fsp.realpath(resolved).catch(() => resolved);
+    if (isBlockedLocalFolderPath(realResolved)) {
+      throw new Error("Ce dossier pointe vers un chemin système interdit.");
+    }
+
+    const list = this.stateStore.addLocalFolder(realResolved);
     this._lastScanAt = 0;
     return list;
   }
@@ -95,7 +132,7 @@ export class LocalLibraryService {
     return list;
   }
 
-  async _scanDir(dirPath, rootPath, depth, results) {
+  async _scanDir(dirPath, rootPath, depth, results, rootRealPath = rootPath) {
     if (depth > MAX_SCAN_DEPTH || results.length >= MAX_FILES) return;
     let entries;
     try {
@@ -105,20 +142,26 @@ export class LocalLibraryService {
     }
 
     entries.sort((a, b) => naturalCollator.compare(a.name, b.name));
+    const rootPrefix = rootRealPath.endsWith(path.sep) ? rootRealPath : `${rootRealPath}${path.sep}`;
 
     for (const ent of entries) {
       if (results.length >= MAX_FILES) break;
       if (ent.name.startsWith(".") || ent.name.startsWith("$")) continue;
+      if (ent.isSymbolicLink?.()) continue; // Bloque l'évasion hors dossier via lien symbolique
 
       const fullPath = path.join(dirPath, ent.name);
       if (ent.isDirectory()) {
-        await this._scanDir(fullPath, rootPath, depth + 1, results);
+        const realSub = await fsp.realpath(fullPath).catch(() => null);
+        if (!realSub || (realSub !== rootRealPath && !realSub.startsWith(rootPrefix))) continue;
+        await this._scanDir(fullPath, rootPath, depth + 1, results, rootRealPath);
       } else if (ent.isFile()) {
         const ext = path.extname(ent.name).toLowerCase();
         if (!VIDEO_EXTS.has(ext)) continue;
         let stat;
         try {
-          stat = await fsp.stat(fullPath);
+          const realFile = await fsp.realpath(fullPath);
+          if (!realFile.startsWith(rootPrefix)) continue;
+          stat = await fsp.stat(realFile);
         } catch {
           continue;
         }
@@ -150,8 +193,11 @@ export class LocalLibraryService {
     if (!isFresh) {
       const all = [];
       for (const root of folders) {
-        if (fs.existsSync(root)) {
-          await this._scanDir(root, root, 0, all);
+        if (!isBlockedLocalFolderPath(root) && fs.existsSync(root)) {
+          const rootReal = await fsp.realpath(root).catch(() => root);
+          if (!isBlockedLocalFolderPath(rootReal)) {
+            await this._scanDir(root, root, 0, all, rootReal);
+          }
         }
       }
       this._cachedItems = all;

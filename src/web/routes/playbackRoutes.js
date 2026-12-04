@@ -1,4 +1,5 @@
 import { findOwnerVoiceChannel, resolveVoiceTarget } from "../../utils/voiceHelper.js";
+import { safeDecodeUriComponent } from "../../utils/urlSecurity.js";
 
 /**
  * Routes de contrôle de lecture : vocal, play/pause/resume/stop/leave/restart,
@@ -46,18 +47,17 @@ export async function handlePlaybackRoutes({ req, res, urlObj, pathname, method 
         return this._sendJson(res, 200, { ok: true, status: this._enrichStatus(st) });
       }
 
-      // Résolution du flux (chaîne live, film VOD ou épisode de série)
+      // Résolution du flux (chaîne live, film VOD ou épisode de série — toujours résolu côté serveur)
       let playable = null;
-      if (type === "episode" && episode?.url) {
-        playable = {
-          id: String(episode.id || Date.now()),
-          type: "episode",
-          name: String(episode.title || "Épisode"),
-          group: String(episode.group || "Série"),
-          logo: String(episode.logo || ""),
-          url: String(episode.url),
-          headers: {},
-        };
+      let resolvedSeriesContext = seriesContext;
+      if (type === "episode") {
+        const sid = episode?.seriesId || body.seriesId || seriesContext?.seriesId || "";
+        const eid = episode?.id || id || "";
+        const epResolved = await this.iptvService.resolveSeriesEpisode(sid, eid);
+        if (epResolved) {
+          playable = epResolved.playable;
+          resolvedSeriesContext = epResolved.seriesContext;
+        }
       } else {
         playable = await this.iptvService.findItemById(type, id);
       }
@@ -75,7 +75,7 @@ export async function handlePlaybackRoutes({ req, res, urlObj, pathname, method 
         fallbackCandidates,
         startAtSec,
         autoResume,
-        seriesContext,
+        seriesContext: resolvedSeriesContext,
       });
       const q = this.streamManager.quality;
       this.stateStore.recordEvent({
@@ -160,7 +160,7 @@ export async function handlePlaybackRoutes({ req, res, urlObj, pathname, method 
 
     if (pathname.startsWith("/api/recorder/") && method === "DELETE") {
       if (!this.recorderService) return this._sendJson(res, 503, { error: "Enregistreur indisponible." });
-      const fileName = decodeURIComponent(pathname.slice("/api/recorder/".length));
+      const fileName = safeDecodeUriComponent(pathname.slice("/api/recorder/".length));
       const files = await this.recorderService.deleteRecording(fileName);
       return this._sendJson(res, 200, { ok: true, files });
     }

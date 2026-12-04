@@ -2,6 +2,8 @@ import EventEmitter from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { createLogger } from "../utils/logger.js";
+import { hasEmbeddedCredentials } from "../utils/urlSecurity.js";
+import { isBlockedLocalFolderPath } from "./localLibraryService.js";
 
 const logger = createLogger("StateStore");
 const DATA_DIR = path.resolve(process.cwd(), "data");
@@ -31,6 +33,35 @@ export const DEFAULT_SCREEN_TEXT = {
   bgOpacity: 0.65,
   scrolling: false,
 };
+
+const ALLOWED_SETTINGS_KEYS = new Set([
+  "botName",
+  "prefix",
+  "volume",
+  "vodAudioLang",
+  "vodSubtitleLang",
+  "autoNextEpisode",
+  "autoNextYoutube",
+  "autoMusicRadio",
+  "musicLyrics",
+  "musicAudioOnly",
+  "autoSportFps",
+  "autoGamingFps",
+  "pauseIntermissionScreen",
+  "autoFreezeFallback",
+  "uiTheme",
+  "watchPartyEnabled",
+  "autoStopEmptyMinutes",
+  "discordPresence",
+  "discordIdleStatus",
+  "discordIdleActivityType",
+  "discordIdleActivityText",
+  "lanAccessEnabled",
+  "logoMask",
+  "screenText",
+]);
+
+const BACKUP_FORBIDDEN_SETTINGS = new Set(["lanAccessEnabled", "watchPartyEnabled"]);
 
 /**
  * Stockage JSON léger et persistant pour le panel web :
@@ -508,19 +539,26 @@ export class StateStore extends EventEmitter {
   }
 
   updateSettings(partial) {
-    const next = { ...this.data.settings, ...partial };
-    if (partial.logoMask) {
+    if (!partial || typeof partial !== "object") return this.getSettings();
+    const filtered = {};
+    for (const [k, v] of Object.entries(partial)) {
+      if (ALLOWED_SETTINGS_KEYS.has(k)) {
+        filtered[k] = v;
+      }
+    }
+    const next = { ...this.data.settings, ...filtered };
+    if (filtered.logoMask && typeof filtered.logoMask === "object") {
       next.logoMask = {
         ...DEFAULT_LOGO_MASK,
         ...(this.data.settings.logoMask || {}),
-        ...partial.logoMask,
+        ...filtered.logoMask,
       };
     }
-    if (partial.screenText) {
+    if (filtered.screenText && typeof filtered.screenText === "object") {
       next.screenText = {
         ...DEFAULT_SCREEN_TEXT,
         ...(this.data.settings.screenText || {}),
-        ...partial.screenText,
+        ...filtered.screenText,
       };
     }
     this.data.settings = next;
@@ -1100,8 +1138,25 @@ export class StateStore extends EventEmitter {
           youtube: this.getMediaFavorites("youtube"),
           kick: this.getMediaFavorites("kick"),
         },
-        savedPlaylists: this.getSavedPlaylists(),
-        quickDeck: this.getQuickDeck(),
+        savedPlaylists: this.getSavedPlaylists().map((pl) => ({
+          ...pl,
+          items: Array.isArray(pl.items)
+            ? pl.items.map((it) => ({
+                ...it,
+                url: it?.url && !hasEmbeddedCredentials(it.url) ? it.url : "",
+              }))
+            : [],
+        })),
+        quickDeck: this.getQuickDeck().map((d) => ({
+          ...d,
+          payload:
+            d?.payload && typeof d.payload === "object"
+              ? {
+                  ...d.payload,
+                  url: d.payload.url && !hasEmbeddedCredentials(d.payload.url) ? d.payload.url : d.payload.url ? "" : undefined,
+                }
+              : d?.payload,
+        })),
         schedules: this.getSchedules(),
         accessList: this.getAccessList(),
         localFolders: this.getLocalFolders(),
@@ -1120,8 +1175,17 @@ export class StateStore extends EventEmitter {
     const restored = [];
 
     if (payload.settings && typeof payload.settings === "object") {
-      this.updateSettings(payload.settings);
-      restored.push("Paramètres");
+      // Allowlist stricte : interdit de modifier lanAccessEnabled / watchPartyEnabled par import JSON
+      const safeSettings = {};
+      for (const [k, v] of Object.entries(payload.settings)) {
+        if (ALLOWED_SETTINGS_KEYS.has(k) && !BACKUP_FORBIDDEN_SETTINGS.has(k)) {
+          safeSettings[k] = v;
+        }
+      }
+      if (Object.keys(safeSettings).length > 0) {
+        this.updateSettings(safeSettings);
+        restored.push("Paramètres");
+      }
     }
     if (Array.isArray(payload.favorites)) {
       this.data.favorites = [...new Set(payload.favorites.filter((x) => typeof x === "string"))].slice(0, 500);
@@ -1154,7 +1218,9 @@ export class StateStore extends EventEmitter {
       restored.push(`Accès Discord (${this.data.accessList.length})`);
     }
     if (Array.isArray(payload.localFolders)) {
-      this.data.localFolders = payload.localFolders.filter((x) => typeof x === "string" && x.trim()).slice(0, 20);
+      this.data.localFolders = payload.localFolders
+        .filter((x) => typeof x === "string" && x.trim() && !isBlockedLocalFolderPath(x))
+        .slice(0, 20);
       restored.push(`Dossiers locaux (${this.data.localFolders.length})`);
     }
     if (Array.isArray(payload.history)) {

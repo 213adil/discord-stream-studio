@@ -30,9 +30,10 @@ export function buildRecorderFfmpegArgs(channel, outPath, { durationSec = 0, ipt
     ["arte", "francetv", "kick"].includes(channel?.provider);
 
   if (isHttp) {
-    const userAgent = channel.headers?.["User-Agent"] || iptvConfig.userAgent || "Mozilla/5.0";
-    const referer = channel.headers?.["Referer"] || "";
-    const cookieHeader = channel.headers?.["Cookie"] || "";
+    const cleanHdr = (v) => String(v || "").replace(/[\r\n\0]+/g, "").trim();
+    const userAgent = cleanHdr(channel.headers?.["User-Agent"] || iptvConfig.userAgent || "Mozilla/5.0");
+    const referer = cleanHdr(channel.headers?.["Referer"] || "");
+    const cookieHeader = cleanHdr(channel.headers?.["Cookie"] || "");
     const extraHeaders = [
       referer ? `Referer: ${referer}\r\n` : "",
       cookieHeader ? `Cookie: ${cookieHeader}\r\n` : "",

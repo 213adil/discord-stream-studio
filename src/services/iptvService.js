@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import { createLogger } from "../utils/logger.js";
+import { assertSafeOutboundUrl } from "../utils/urlSecurity.js";
 
 const logger = createLogger("IPTV");
 
@@ -101,6 +102,9 @@ export class IptvService {
     this.accountInfo = null;
     this.accountCheckedAt = 0;
 
+    /** Cache serveur des épisodes de séries (évite d'exposer les URLs Xtream au navigateur) */
+    this._seriesCache = new Map();
+
     /** Derniers résultats de !search Discord pour permettre !iptv #2 */
     this.lastSearchResults = [];
   }
@@ -114,9 +118,11 @@ export class IptvService {
       this.config.xtream = this._defaultConfig.xtream ? { ...this._defaultConfig.xtream } : null;
       this.config.m3u = this._defaultConfig.m3u ? { ...this._defaultConfig.m3u } : null;
     } else if (profile.mode === "m3u") {
+      await assertSafeOutboundUrl(profile.m3uUrl, { allowPrivateLan: true });
       this.config.mode = "m3u";
       this.config.m3u = { url: profile.m3uUrl };
     } else {
+      await assertSafeOutboundUrl(profile.xtreamHost, { allowPrivateLan: true });
       this.config.mode = "xtream";
       this.config.xtream = {
         host: profile.xtreamHost,
@@ -132,6 +138,7 @@ export class IptvService {
     this.vodLoadedAt = 0;
     this.seriesList = [];
     this.seriesLoadedAt = 0;
+    this._seriesCache.clear();
     this.accountInfo = null;
     this.accountCheckedAt = 0;
 
@@ -256,42 +263,105 @@ export class IptvService {
     const data = await res.json();
     const encUser = encodeURIComponent(username);
     const encPass = encodeURIComponent(password);
-    const seasons = [];
+    const serverSeasons = [];
+    const clientSeasons = [];
 
     if (data?.episodes && typeof data.episodes === "object") {
       const seasonNums = Object.keys(data.episodes).sort((a, b) => Number(a) - Number(b));
       for (const sNum of seasonNums) {
         const eps = Array.isArray(data.episodes[sNum]) ? data.episodes[sNum] : [];
-        seasons.push({
+        const mappedServer = eps.map((ep) => {
+          const ext = ep.container_extension || "mp4";
+          return {
+            key: `series:${seriesId}:${ep.id}`,
+            id: String(ep.id),
+            seriesId: String(seriesId),
+            season: String(sNum),
+            episodeNum: ep.episode_num ?? "",
+            title: ep.title || `S${String(sNum).padStart(2, "0")}E${String(ep.episode_num || "").padStart(2, "0")}`,
+            duration: ep.info?.duration || "",
+            plot: ep.info?.plot || "",
+            logo: ep.info?.movie_image || data.info?.cover || "",
+            group: data.info?.name || "Série",
+            type: "episode",
+            url: `${host}/series/${encUser}/${encPass}/${ep.id}.${ext}`,
+            headers: {},
+          };
+        });
+        serverSeasons.push({ season: sNum, episodes: mappedServer });
+        // Ne jamais exposer les URLs contenant les identifiants Xtream au navigateur
+        clientSeasons.push({
           season: sNum,
-          episodes: eps.map((ep) => {
-            const ext = ep.container_extension || "mp4";
-            return {
-              key: `series:${seriesId}:${ep.id}`,
-              id: String(ep.id),
-              episodeNum: ep.episode_num ?? "",
-              title: ep.title || `S${String(sNum).padStart(2, "0")}E${String(ep.episode_num || "").padStart(2, "0")}`,
-              duration: ep.info?.duration || "",
-              plot: ep.info?.plot || "",
-              logo: ep.info?.movie_image || data.info?.cover || "",
-              group: data.info?.name || "Série",
-              type: "episode",
-              url: `${host}/series/${encUser}/${encPass}/${ep.id}.${ext}`,
-              headers: {},
-            };
-          }),
+          episodes: mappedServer.map(({ url: _omitUrl, headers: _omitHeaders, ...pub }) => pub),
         });
       }
     }
 
-    return {
+    const seriesMeta = {
       id: String(seriesId),
       name: data?.info?.name || "Série",
       cover: data?.info?.cover || "",
       plot: data?.info?.plot || "",
       rating: data?.info?.rating || "",
-      seasons,
+      seasons: serverSeasons,
+      cachedAt: Date.now(),
     };
+    this._seriesCache.set(String(seriesId), seriesMeta);
+    if (this._seriesCache.size > 40) {
+      const oldestKey = this._seriesCache.keys().next().value;
+      if (oldestKey) this._seriesCache.delete(oldestKey);
+    }
+
+    return {
+      id: seriesMeta.id,
+      name: seriesMeta.name,
+      cover: seriesMeta.cover,
+      plot: seriesMeta.plot,
+      rating: seriesMeta.rating,
+      seasons: clientSeasons,
+    };
+  }
+
+  /**
+   * Résout un épisode de série Xtream côté serveur uniquement (sans jamais accepter d'URL cliente).
+   */
+  async resolveSeriesEpisode(seriesId, episodeId) {
+    const sid = String(seriesId || "").trim();
+    const eid = String(episodeId || "").trim();
+    if (!sid || !eid) return null;
+
+    let cached = this._seriesCache.get(sid);
+    if (!cached || Date.now() - cached.cachedAt > 30 * 60 * 1000) {
+      await this.getSeriesInfo(sid);
+      cached = this._seriesCache.get(sid);
+    }
+    if (!cached) return null;
+
+    for (const season of cached.seasons || []) {
+      const idx = season.episodes.findIndex((ep) => String(ep.id) === eid);
+      if (idx !== -1) {
+        const ep = season.episodes[idx];
+        const playable = {
+          id: ep.id,
+          seriesId: sid,
+          type: "episode",
+          name: `${cached.name} — ${ep.title}`,
+          group: cached.name || "Série",
+          logo: ep.logo || cached.cover || "",
+          url: ep.url,
+          headers: {},
+        };
+        const seriesContext = {
+          seriesId: sid,
+          seriesName: cached.name || "Série",
+          season: season.season,
+          episodeIndex: idx,
+          episodes: season.episodes.map((e) => ({ ...e })),
+        };
+        return { playable, seriesContext };
+      }
+    }
+    return null;
   }
 
   /**

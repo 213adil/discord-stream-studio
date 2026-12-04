@@ -259,9 +259,12 @@ export function buildFfmpegArgs(iptvChannel, quality, streamConfig, iptvConfig, 
   const logoMask = playbackOpts.logoMask || null;
   const screenText = playbackOpts.screenText || null;
 
+  const cleanHeaderVal = (v) => String(v || "").replace(/[\r\n\0]+/g, "").trim();
+  const safeReferer = cleanHeaderVal(referer);
+  const safeCookieHeader = cleanHeaderVal(cookieHeader);
   const extraHeadersStr = [
-    referer ? `Referer: ${referer}\r\n` : "",
-    cookieHeader ? `Cookie: ${cookieHeader}\r\n` : "",
+    safeReferer ? `Referer: ${safeReferer}\r\n` : "",
+    safeCookieHeader ? `Cookie: ${safeCookieHeader}\r\n` : "",
   ].join("");
 
   const pushHttpFlags = (arr, targetUrl = iptvChannel.url) => {

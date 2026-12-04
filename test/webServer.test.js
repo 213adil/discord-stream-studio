@@ -181,6 +181,12 @@ describe("WebPanelServer (intégration HTTP des routeurs modulaires)", () => {
     assert.equal(htmlRes.headers.get("x-content-type-options"), "nosniff");
     assert.equal(htmlRes.headers.get("x-frame-options"), "DENY");
     assert.equal(htmlRes.headers.get("referrer-policy"), "no-referrer");
+    assert.match(htmlRes.headers.get("content-security-policy") || "", /default-src 'self'/);
+    assert.match(htmlRes.headers.get("content-security-policy") || "", /frame-ancestors 'none'/);
+
+    // Paramètre d'URL mal encodé -> HTTP 400 propre (pas 500)
+    const badEncodeRes = await fetch(`${baseUrl}/api/series/%E0%A4%A`);
+    assert.equal(badEncodeRes.status, 400);
 
     // CSRF cross-origin refusé même sans auth activée
     const csrfOriginRes = await fetch(`${baseUrl}/api/settings`, {

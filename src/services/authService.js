@@ -4,6 +4,7 @@ import { createLogger } from "../utils/logger.js";
 const logger = createLogger("Auth");
 
 const COOKIE_NAME = "iptv_panel_session";
+const DUMMY_SALT_HEX = "0123456789abcdef0123456789abcdef";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 const MAX_FAILED_ATTEMPTS = 6;
 const LOCKOUT_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
@@ -66,16 +67,17 @@ export class AuthService {
     const auth = this.stateStore.getAuthConfig();
     if (!auth.enabled || !auth.passwordHash || !auth.passwordSalt) return false;
 
-    const cleanUser = String(username || "").trim();
-    if (cleanUser.toLowerCase() !== String(auth.username || "").toLowerCase()) {
-      return false;
-    }
+    const cleanUser = String(username || "").trim().toLowerCase();
+    const expectedUser = String(auth.username || "").trim().toLowerCase();
+    const userMatch = cleanUser === expectedUser;
 
-    const candidateHex = this._hashPassword(password, auth.passwordSalt);
+    // Exécute toujours scryptSync (même si l'identifiant est faux) pour éliminer tout canal auxiliaire de timing
+    const candidateHex = this._hashPassword(password, userMatch ? auth.passwordSalt : DUMMY_SALT_HEX);
     const a = Buffer.from(candidateHex, "hex");
     const b = Buffer.from(auth.passwordHash, "hex");
     if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(a, b);
+    const hashMatch = crypto.timingSafeEqual(a, b);
+    return userMatch && hashMatch;
   }
 
   setCredentials({ enabled, username, password, rotateSecret = false }) {
@@ -93,8 +95,8 @@ export class AuthService {
 
     if (password && String(password).length > 0) {
       const cleanPass = String(password);
-      if (cleanPass.length < 4) {
-        throw new Error("Le mot de passe doit contenir au moins 4 caractères.");
+      if (cleanPass.length < 8) {
+        throw new Error("Le mot de passe doit contenir au moins 8 caractères.");
       }
       const salt = crypto.randomBytes(16).toString("hex");
       patch.passwordSalt = salt;
@@ -102,7 +104,7 @@ export class AuthService {
       // Révoque les anciennes sessions lors d'un changement de mot de passe
       patch.sessionSecret = crypto.randomBytes(32).toString("hex");
     } else if (enabled && !current.passwordHash) {
-      throw new Error("Veuillez saisir un mot de passe (min. 4 caractères) pour activer la protection.");
+      throw new Error("Veuillez saisir un mot de passe (min. 8 caractères) pour activer la protection.");
     } else if (rotateSecret || !current.sessionSecret) {
       patch.sessionSecret = crypto.randomBytes(32).toString("hex");
     }
@@ -183,8 +185,12 @@ export class AuthService {
       iat: Date.now(),
       exp: Date.now() + SESSION_TTL_MS,
     });
+    const remote = String(req?.socket?.remoteAddress || "").trim();
+    const isLoopbackProxy =
+      remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
     const isHttps =
-      req?.headers?.["x-forwarded-proto"] === "https" || Boolean(req?.socket?.encrypted);
+      Boolean(req?.socket?.encrypted) ||
+      (isLoopbackProxy && req?.headers?.["x-forwarded-proto"] === "https");
     const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
     return `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps ? "; Secure" : ""}`;
   }

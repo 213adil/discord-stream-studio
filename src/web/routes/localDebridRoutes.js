@@ -1,3 +1,5 @@
+import { safeDecodeUriComponent } from "../../utils/urlSecurity.js";
+
 /**
  * Routes Vidéothèque locale PC (/api/local/*) et Cloud Debrid personnel (/api/debrid/*).
  */
@@ -111,7 +113,7 @@ export async function handleLocalDebridRoutes({ req, res, urlObj, pathname, meth
 
     if (pathname.startsWith("/api/debrid/cloud/") && method === "DELETE") {
       if (!this.debridService) return this._sendJson(res, 503, { error: "Service débrideur indisponible." });
-      const id = decodeURIComponent(pathname.slice("/api/debrid/cloud/".length));
+      const id = safeDecodeUriComponent(pathname.slice("/api/debrid/cloud/".length));
       await this.debridService.deleteCloudItem(id);
       return this._sendJson(res, 200, { ok: true });
     }

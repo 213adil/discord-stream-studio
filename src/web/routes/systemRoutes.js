@@ -1,4 +1,5 @@
 import { createLogger, clearRecentLogs } from "../../utils/logger.js";
+import { hasEmbeddedCredentials, safeDecodeUriComponent } from "../../utils/urlSecurity.js";
 
 const logger = createLogger("WebPanel:System");
 
@@ -221,13 +222,15 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
         items = [];
         const cur = this.streamManager.getStatus().channel;
         if (cur && body.includeCurrent !== false) {
+          const candidateUrl = cur.sourceUrl || "";
           items.push({
             type: cur.type || "live",
             id: cur.id,
+            seriesId: cur.seriesId || undefined,
             name: cur.name,
             group: cur.group || "",
             logo: cur.logo || "",
-            url: cur.sourceUrl || cur.url || "",
+            url: candidateUrl && !hasEmbeddedCredentials(candidateUrl) ? candidateUrl : "",
             track: cur.musicMeta
               ? {
                   id: cur.id,
@@ -256,7 +259,7 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
     }
 
     if (pathname.startsWith("/api/playlists/") && pathname.endsWith("/play") && method === "POST") {
-      const id = decodeURIComponent(
+      const id = safeDecodeUriComponent(
         pathname.slice("/api/playlists/".length, -"/play".length)
       );
       const body = await this._readJsonBody(req);
@@ -296,7 +299,7 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
     }
 
     if (pathname.startsWith("/api/playlists/") && method === "DELETE") {
-      const id = decodeURIComponent(pathname.slice("/api/playlists/".length));
+      const id = safeDecodeUriComponent(pathname.slice("/api/playlists/".length));
       const playlists = this.stateStore.deleteSavedPlaylist(id);
       return this._sendJson(res, 200, { ok: true, playlists });
     }
@@ -311,7 +314,7 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
     }
 
     if (pathname.startsWith("/api/history/") && method === "DELETE") {
-      const key = decodeURIComponent(pathname.slice("/api/history/".length));
+      const key = safeDecodeUriComponent(pathname.slice("/api/history/".length));
       return this._sendJson(res, 200, { ok: true, history: this.stateStore.removeHistory(key) });
     }
 
@@ -361,7 +364,7 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
     }
 
     if (pathname.startsWith("/api/schedules/") && method === "DELETE") {
-      const id = decodeURIComponent(pathname.slice("/api/schedules/".length));
+      const id = safeDecodeUriComponent(pathname.slice("/api/schedules/".length));
       this.stateStore.removeSchedule(id);
       return this._sendJson(res, 200, {
         ok: true,
@@ -505,7 +508,7 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
     }
 
     if (pathname.startsWith("/api/access/") && method === "DELETE") {
-      const targetId = decodeURIComponent(pathname.slice("/api/access/".length));
+      const targetId = safeDecodeUriComponent(pathname.slice("/api/access/".length));
       const list = this.stateStore.removeAccess(targetId);
       this.stateStore.recordEvent({
         type: "access",
@@ -526,7 +529,7 @@ export async function handleSystemRoutes({ req, res, urlObj, pathname, method })
     }
 
     if (pathname.startsWith("/api/quick-deck/") && method === "DELETE") {
-      const id = decodeURIComponent(pathname.slice("/api/quick-deck/".length));
+      const id = safeDecodeUriComponent(pathname.slice("/api/quick-deck/".length));
       const quickDeck = this.stateStore.removeQuickDeckItem(id);
       return this._sendJson(res, 200, { ok: true, quickDeck });
     }

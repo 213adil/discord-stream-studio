@@ -67,8 +67,11 @@ export function sanitizeSecrets(text) {
   if (!text) return "";
   return String(text)
     .replace(/(https?:\/\/)([^:/@\s]+):([^/@\s]+)@/gi, "$1***:***@")
-    .replace(/([?&](?:username|password|pass|token|key)=)([^&\s]+)/gi, "$1***")
-    .replace(/(\/(?:live|movie|series)\/)([^/\s]+)\/([^/\s]+)\//gi, "$1***/***/");
+    .replace(/([?&](?:username|password|pass|token|key|api_?key|auth)=)([^&\s]+)/gi, "$1***")
+    .replace(/(\/(?:live|movie|series)\/)([^/\s]+)\/([^/\s]+)\//gi, "$1***/***/")
+    .replace(/\b(?:M[A-Za-z0-9_-]{20,}|N[A-Za-z0-9_-]{20,}|O[A-Za-z0-9_-]{20,})\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{25,}\b/g, "***DISCORD_TOKEN***")
+    .replace(/(Authorization:\s*(?:Bearer|OAuth|Basic)\s+)[^\r\n\s,;]+/gi, "$1***")
+    .replace(/(Cookie:\s*)[^\r\n]+/gi, "$1***");
 }
 
 function formatTimestamp() {

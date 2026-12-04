@@ -1,3 +1,5 @@
+import { assertSafeOutboundUrl } from "../../utils/urlSecurity.js";
+
 /**
  * Routes médias externes : Twitch, YouTube, Musique (Spotify/Deezer/YT Music/SoundCloud),
  * Radios FM, ARTE.tv, Animes (IPTV + Officiels), Kick, Clips Rapides et comptes liés.
@@ -159,10 +161,15 @@ export async function handleMediaRoutes({ req, res, urlObj, pathname, method }) 
     if (pathname === "/api/media/clips/batch" && method === "POST") {
       if (!this.mediaProviders) return this._sendJson(res, 503, { error: "Service médias indisponible." });
       const body = await this._readJsonBody(req);
-      const urls = (Array.isArray(body.urls) ? body.urls : [])
+      const rawUrls = (Array.isArray(body.urls) ? body.urls : [])
         .map((u) => String(u || "").trim())
         .filter((u) => /^https?:\/\//i.test(u))
         .slice(0, 25);
+      const urls = [];
+      for (const u of rawUrls) {
+        const safeUrl = await assertSafeOutboundUrl(u, { allowPrivateLan: false });
+        urls.push(safeUrl);
+      }
       if (!urls.length) {
         return this._sendJson(res, 400, { error: "Colle au moins un lien vidéo valide (https://...)." });
       }

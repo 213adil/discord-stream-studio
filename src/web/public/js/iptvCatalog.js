@@ -367,20 +367,19 @@ export function renderSeriesSeason(seasonIdx) {
         handleEnqueue({
           type: "episode",
           id: ep.id,
+          seriesId: info.id,
           name: epName,
           group: info.name,
           logo: info.cover || "",
-          url: ep.url,
-          episode: ep,
-          seriesContext: buildCtx(idx),
+          episode: { id: ep.id, seriesId: info.id, title: ep.title },
         });
         return;
       }
       $("seriesModal").classList.add("hidden");
       handlePlayMedia({
         type: "episode",
-        episode: { ...ep, group: info.name, logo: info.cover || "" },
-        seriesContext: buildCtx(idx),
+        seriesId: info.id,
+        episode: { id: ep.id, seriesId: info.id, title: ep.title, group: info.name, logo: info.cover || "" },
         name: epName,
       });
     });

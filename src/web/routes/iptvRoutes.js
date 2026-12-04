@@ -1,4 +1,5 @@
 import { getRecentLogs } from "../../utils/logger.js";
+import { assertSafeOutboundUrl, safeDecodeUriComponent } from "../../utils/urlSecurity.js";
 
 /**
  * Routes IPTV : profils multi-sources, bootstrap initial, catalogue Live/VOD/Séries,
@@ -15,6 +16,11 @@ export async function handleIptvRoutes({ req, res, urlObj, pathname, method }) {
 
     if (pathname === "/api/iptv-profiles" && method === "POST") {
       const body = await this._readJsonBody(req);
+      if (body.mode === "m3u" && body.m3uUrl) {
+        await assertSafeOutboundUrl(body.m3uUrl, { allowPrivateLan: true });
+      } else if (body.xtreamHost) {
+        await assertSafeOutboundUrl(body.xtreamHost, { allowPrivateLan: true });
+      }
       const profiles = this.stateStore.addIptvProfile(body);
       this.stateStore.recordEvent({
         type: "iptv",
@@ -26,7 +32,7 @@ export async function handleIptvRoutes({ req, res, urlObj, pathname, method }) {
     }
 
     if (pathname.startsWith("/api/iptv-profiles/") && pathname.endsWith("/activate") && method === "POST") {
-      const id = decodeURIComponent(
+      const id = safeDecodeUriComponent(
         pathname.slice("/api/iptv-profiles/".length, -"/activate".length)
       );
       let result;
@@ -62,7 +68,7 @@ export async function handleIptvRoutes({ req, res, urlObj, pathname, method }) {
     }
 
     if (pathname.startsWith("/api/iptv-profiles/") && method === "DELETE") {
-      const id = decodeURIComponent(pathname.slice("/api/iptv-profiles/".length));
+      const id = safeDecodeUriComponent(pathname.slice("/api/iptv-profiles/".length));
       const profiles = this.stateStore.removeIptvProfile(id);
       return this._sendJson(res, 200, { ok: true, profiles });
     }
@@ -131,13 +137,13 @@ export async function handleIptvRoutes({ req, res, urlObj, pathname, method }) {
     }
 
     if (pathname.startsWith("/api/series/") && method === "GET") {
-      const seriesId = decodeURIComponent(pathname.slice("/api/series/".length));
+      const seriesId = safeDecodeUriComponent(pathname.slice("/api/series/".length));
       const info = await this.iptvService.getSeriesInfo(seriesId);
       return this._sendJson(res, 200, info);
     }
 
     if (pathname.startsWith("/api/epg/") && method === "GET") {
-      const streamId = decodeURIComponent(pathname.slice("/api/epg/".length));
+      const streamId = safeDecodeUriComponent(pathname.slice("/api/epg/".length));
       const epg = await this.iptvService.getShortEpg(streamId, 6);
       return this._sendJson(res, 200, epg);
     }

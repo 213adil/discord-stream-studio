@@ -246,7 +246,7 @@ export async function pinCurrentStreamToDeck() {
   }
 
   let kind = "url";
-  let payload = { url: ch.sourceUrl || ch.url };
+  let payload = { url: ch.sourceUrl || "" };
   let icon = "📺";
   let color = "#6d6af8";
 
@@ -267,7 +267,7 @@ export async function pinCurrentStreamToDeck() {
     color = "#53fc18";
   } else if (ch.provider === "radio") {
     kind = "platform";
-    payload = { platform: "radio", station: { id: ch.id, name: ch.name, url: ch.url, favicon: ch.logo } };
+    payload = { platform: "radio", station: { id: ch.id, name: ch.name, url: ch.sourceUrl || "", favicon: ch.logo } };
     icon = "📻";
     color = "#06b6d4";
   } else if (ch.type === "youtube") {
@@ -305,8 +305,12 @@ export function renderQuickDeck() {
 
   grid.innerHTML = allItems
     .map(
-      (item) => `
-      <div class="deck-btn" style="--deck-accent:${escapeHtml(item.color || "#6d6af8")}" data-deck-id="${escapeHtml(item.id)}" role="button" tabindex="0">
+      (item) => {
+        const safeColor = /^#[0-9a-fA-F]{3,8}$/.test(String(item.color || "").trim())
+          ? String(item.color).trim()
+          : "#6d6af8";
+        return `
+      <div class="deck-btn" style="--deck-accent:${safeColor}" data-deck-id="${escapeHtml(item.id)}" role="button" tabindex="0">
         <span class="deck-btn-icon">${escapeHtml(item.icon || "⚡")}</span>
         <span class="deck-btn-label">${escapeHtml(item.label)}</span>
         ${
@@ -314,7 +318,8 @@ export function renderQuickDeck() {
             ? `<button type="button" class="deck-btn-del" data-deck-del="${escapeHtml(item.id)}" title="Retirer du Deck">✕</button>`
             : ""
         }
-      </div>`
+      </div>`;
+      }
     )
     .join("");
 

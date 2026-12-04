@@ -50,6 +50,8 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -133,9 +135,15 @@ export class WebPanelServer {
   async _listenOnHost(bindHost) {
     this.server = http.createServer((req, res) => {
       this._handleRequest(req, res).catch((err) => {
-        logger.error(`Erreur HTTP ${req.method} ${req.url} : ${sanitizeSecrets(err?.message || err)}`);
+        const statusCode =
+          Number.isInteger(err?.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+            ? err.statusCode
+            : 500;
+        if (statusCode >= 500) {
+          logger.error(`Erreur HTTP ${req.method} ${req.url} : ${sanitizeSecrets(err?.message || err)}`);
+        }
         if (!res.headersSent) {
-          this._sendJson(res, 500, { error: sanitizeSecrets(err?.message || "Erreur interne") });
+          this._sendJson(res, statusCode, { error: sanitizeSecrets(err?.message || "Erreur interne") });
         }
       });
     });

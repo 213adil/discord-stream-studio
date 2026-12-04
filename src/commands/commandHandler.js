@@ -748,15 +748,29 @@ export class CommandHandler {
       }
     }
 
+    const cleanQuery = String(query || "").trim().slice(0, 200);
+    let parsedHost = "";
+    try {
+      if (/^https?:\/\//i.test(cleanQuery)) {
+        parsedHost = new URL(cleanQuery).hostname.toLowerCase();
+      }
+    } catch {
+      parsedHost = "";
+    }
+
     let track = null;
-    if (/open\.spotify\.com/i.test(query)) {
-      const sp = await this.mediaProviders.resolveSpotifyUrl(query);
+    if (parsedHost === "open.spotify.com" || parsedHost.endsWith(".spotify.com")) {
+      const sp = await this.mediaProviders.resolveSpotifyUrl(cleanQuery);
       track = sp.tracks?.[0] || null;
-    } else if (/deezer\.com|deezer\.page\.link/i.test(query)) {
-      const dz = await this.mediaProviders.resolveDeezerUrl(query);
+    } else if (
+      parsedHost === "deezer.com" ||
+      parsedHost.endsWith(".deezer.com") ||
+      parsedHost === "deezer.page.link"
+    ) {
+      const dz = await this.mediaProviders.resolveDeezerUrl(cleanQuery);
       track = dz.tracks?.[0] || null;
     } else {
-      const res = await this.mediaProviders.searchYtMusic(query);
+      const res = await this.mediaProviders.searchYtMusic(cleanQuery);
       track = res.tracks?.[0] || null;
     }
 
