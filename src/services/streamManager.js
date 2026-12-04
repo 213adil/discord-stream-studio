@@ -406,26 +406,45 @@ export class StreamManager {
    */
   async startCustomUrl(voiceTarget, { url, title = "", startAtSec = 0 } = {}) {
     const cleanUrl = String(url || "").trim();
-    if (!cleanUrl) {
+    if (!cleanUrl || /[\0\r\n]/.test(cleanUrl)) {
       throw new Error("URL ou chemin de fichier requis.");
     }
     const isNetwork = /^(https?|rtmps?|rtsp):\/\//i.test(cleanUrl);
-    if (!isNetwork && !fs.existsSync(cleanUrl)) {
-      throw new Error("URL invalide (utilisez http://, https:// ou un chemin de fichier local existant).");
+    let finalTarget = cleanUrl;
+    if (!isNetwork) {
+      const resolvedPath = path.resolve(cleanUrl);
+      const ext = path.extname(resolvedPath).toLowerCase();
+      const allowedMediaExts = new Set([
+        ".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".ts", ".flv", ".wmv",
+        ".mp3", ".flac", ".ogg", ".opus", ".wav", ".m4a", ".aac", ".m3u8",
+      ]);
+      const lowerPath = resolvedPath.toLowerCase();
+      const isSensitivePath =
+        lowerPath.startsWith("c:\\windows\\") ||
+        lowerPath.startsWith("/etc/") ||
+        lowerPath.startsWith("/proc/") ||
+        path.basename(lowerPath) === ".env";
+
+      if (isSensitivePath || !allowedMediaExts.has(ext) || !fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isFile()) {
+        throw new Error(
+          "URL invalide (utilisez http://, https:// ou un fichier média local autorisé : mp4, mkv, webm, mp3…)."
+        );
+      }
+      finalTarget = resolvedPath;
     }
 
     const derivedName =
       String(title || "").trim() ||
-      cleanUrl.split(/[\\/]/).pop()?.split("?")[0] ||
+      finalTarget.split(/[\\/]/).pop()?.split("?")[0] ||
       "Flux personnalisé";
 
     const item = {
-      id: `url-${Buffer.from(cleanUrl).toString("base64url").slice(0, 20)}`,
+      id: `url-${Buffer.from(finalTarget).toString("base64url").slice(0, 20)}`,
       type: "custom",
       name: derivedName.slice(0, 100),
       group: isNetwork ? "URL directe" : "Fichier local",
       logo: "",
-      url: cleanUrl,
+      url: finalTarget,
       headers: {},
     };
 

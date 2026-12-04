@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -103,10 +104,22 @@ export async function ensureYtDlp() {
 }
 
 /**
+ * Valide et nettoie une cible passée à yt-dlp (URL ou requête ytsearch:).
+ */
+export function sanitizeYtDlpTarget(rawTarget) {
+  const clean = String(rawTarget || "").trim();
+  if (!clean || /[\0\r\n]/.test(clean)) {
+    throw new Error("Cible yt-dlp invalide.");
+  }
+  return clean;
+}
+
+/**
  * Exécute yt-dlp et retourne le JSON de métadonnées + URLs de flux directs.
  * Supporte cookies Netscape (YouTube), headers (Twitch auth-token) et sélection de format.
  */
 export async function runYtDlpJson(target, options = {}) {
+  const cleanTarget = sanitizeYtDlpTarget(target);
   const bin = await ensureYtDlp();
   const {
     format = "best",
@@ -133,19 +146,24 @@ export async function runYtDlpJson(target, options = {}) {
   if (cookiesTxt && cookiesTxt.trim().length > 10) {
     tmpCookieFile = path.join(
       os.tmpdir(),
-      `ytdlp-cookies-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.txt`
+      `ytdlp-cookies-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.txt`
     );
-    await fsp.writeFile(tmpCookieFile, cookiesTxt, "utf8");
+    await fsp.writeFile(tmpCookieFile, cookiesTxt, { encoding: "utf8", mode: 0o600 });
     args.push("--cookies", tmpCookieFile);
   }
 
   for (const [k, v] of Object.entries(headers || {})) {
     if (v) {
-      args.push("--add-header", `${k}:${v}`);
+      const safeKey = String(k).replace(/[\r\n\0:]/g, "").trim();
+      const safeVal = String(v).replace(/[\r\n\0]/g, "").trim();
+      if (safeKey && safeVal) {
+        args.push("--add-header", `${safeKey}:${safeVal}`);
+      }
     }
   }
 
-  args.push(target);
+  // "--" empêche toute injection d'option CLI si target commence par "-" (ex: "--exec ...")
+  args.push("--", cleanTarget);
 
   try {
     const stdout = await new Promise((resolve, reject) => {
@@ -252,6 +270,7 @@ export function extractStreamUrlsFromInfo(info) {
  * Résout rapidement une playlist YouTube complète sans télécharger les flux (`--flat-playlist`).
  */
 export async function runYtDlpPlaylistJson(playlistUrl, { cookiesTxt = "", limit = 50, timeoutMs = 20000 } = {}) {
+  const cleanUrl = sanitizeYtDlpTarget(playlistUrl);
   const bin = await ensureYtDlp();
   let tmpCookieFile = null;
   const args = [
@@ -266,13 +285,13 @@ export async function runYtDlpPlaylistJson(playlistUrl, { cookiesTxt = "", limit
   if (cookiesTxt && cookiesTxt.trim().length > 10) {
     tmpCookieFile = path.join(
       os.tmpdir(),
-      `ytdlp-pl-cookies-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.txt`
+      `ytdlp-pl-cookies-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.txt`
     );
-    await fsp.writeFile(tmpCookieFile, cookiesTxt, "utf8");
+    await fsp.writeFile(tmpCookieFile, cookiesTxt, { encoding: "utf8", mode: 0o600 });
     args.push("--cookies", tmpCookieFile);
   }
 
-  args.push(playlistUrl);
+  args.push("--", cleanUrl);
 
   try {
     const stdout = await new Promise((resolve, reject) => {

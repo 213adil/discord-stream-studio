@@ -157,7 +157,12 @@ export class AuthService {
       if (idx === -1) continue;
       const k = part.slice(0, idx).trim();
       const v = part.slice(idx + 1).trim();
-      if (k) out[k] = decodeURIComponent(v);
+      if (!k) continue;
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
     }
     return out;
   }
@@ -191,11 +196,18 @@ export class AuthService {
   // --- Protection anti-bruteforce ---
 
   getClientIp(req) {
-    const xff = req?.headers?.["x-forwarded-for"];
-    if (typeof xff === "string" && xff.trim()) {
-      return xff.split(",")[0].trim();
+    const remote = String(req?.socket?.remoteAddress || "").trim();
+    const isLoopbackProxy =
+      remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
+    // Ne faire confiance à X-Forwarded-For que derrière un reverse proxy local (Nginx/Caddy sur loopback)
+    // afin d'empêcher tout contournement de l'anti-bruteforce par usurpation d'en-tête sur LAN/VPS.
+    if (isLoopbackProxy) {
+      const xff = req?.headers?.["x-forwarded-for"];
+      if (typeof xff === "string" && xff.trim()) {
+        return xff.split(",")[0].trim();
+      }
     }
-    return req?.socket?.remoteAddress || "unknown";
+    return remote || "unknown";
   }
 
   checkRateLimit(ip) {
@@ -215,6 +227,14 @@ export class AuthService {
 
   recordFailedAttempt(ip) {
     const now = Date.now();
+    // Nettoyage préventif contre les attaques par pulvérisation d'IP
+    if (this._attempts.size > 1000) {
+      for (const [k, v] of this._attempts.entries()) {
+        if ((!v.lockedUntil || now >= v.lockedUntil) && now - v.firstAt > LOCKOUT_WINDOW_MS) {
+          this._attempts.delete(k);
+        }
+      }
+    }
     let rec = this._attempts.get(ip);
     if (!rec || now - rec.firstAt > LOCKOUT_WINDOW_MS) {
       rec = { count: 0, lockedUntil: 0, firstAt: now };

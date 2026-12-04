@@ -7,6 +7,7 @@ import path from "node:path";
 import { StateStore } from "../src/services/stateStore.js";
 import { AuthService } from "../src/services/authService.js";
 import { LocalLibraryService } from "../src/services/localLibraryService.js";
+import { sanitizeYtDlpTarget } from "../src/services/ytDlpHelper.js";
 import { WebPanelServer } from "../src/web/webServer.js";
 
 const MOCK_CONFIG = {
@@ -172,5 +173,54 @@ describe("WebPanelServer (intégration HTTP des routeurs modulaires)", () => {
       headers: { Cookie: setCookie.split(";")[0] },
     });
     assert.equal(authedRes.status, 200);
+  });
+
+  it("applique les en-têtes de sécurité HTTP, bloque les requêtes CSRF cross-origin et le path traversal", async () => {
+    const htmlRes = await fetch(`${baseUrl}/`);
+    assert.equal(htmlRes.status, 200);
+    assert.equal(htmlRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(htmlRes.headers.get("x-frame-options"), "DENY");
+    assert.equal(htmlRes.headers.get("referrer-policy"), "no-referrer");
+
+    // CSRF cross-origin refusé même sans auth activée
+    const csrfOriginRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil-site.example",
+      },
+      body: JSON.stringify({ uiTheme: "oled" }),
+    });
+    assert.equal(csrfOriginRes.status, 403);
+
+    const csrfFetchSiteRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Sec-Fetch-Site": "cross-site",
+      },
+      body: JSON.stringify({ uiTheme: "oled" }),
+    });
+    assert.equal(csrfFetchSiteRes.status, 403);
+
+    // Même origine autorisée
+    const sameOriginRes = await fetch(`${baseUrl}/api/settings`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: baseUrl,
+      },
+      body: JSON.stringify({ uiTheme: "cinema" }),
+    });
+    assert.equal(sameOriginRes.status, 200);
+
+    // Path traversal encodé bloqué
+    const traversalRes = await fetch(`${baseUrl}/..%2f..%2f..%2fpackage.json`);
+    assert.equal(traversalRes.status, 403);
+
+    // Validation de cible yt-dlp (rejet octets nuls / CRLF)
+    assert.equal(sanitizeYtDlpTarget("https://youtu.be/dQw4w9WgXcQ"), "https://youtu.be/dQw4w9WgXcQ");
+    assert.throws(() => sanitizeYtDlpTarget("https://example.com\r\n--exec calc"));
+    assert.throws(() => sanitizeYtDlpTarget(""));
   });
 });

@@ -77,4 +77,27 @@ describe("AuthService", () => {
     authService.clearFailedAttempts(ip);
     assert.equal(authService.checkRateLimit(ip).blocked, false);
   });
+
+  it("ignore X-Forwarded-For usurpé sur connexion directe et tolère les cookies malformés", () => {
+    // Connexion directe LAN/WAN : X-Forwarded-For doit être ignoré (anti-bypass rate-limit)
+    const directReq = {
+      socket: { remoteAddress: "203.0.113.10" },
+      headers: { "x-forwarded-for": "1.2.3.4" },
+    };
+    assert.equal(authService.getClientIp(directReq), "203.0.113.10");
+
+    // Reverse proxy local (Nginx/Caddy sur 127.0.0.1 / ::1) : X-Forwarded-For autorisé
+    const proxyReq = {
+      socket: { remoteAddress: "127.0.0.1" },
+      headers: { "x-forwarded-for": "198.51.100.22, 127.0.0.1" },
+    };
+    assert.equal(authService.getClientIp(proxyReq), "198.51.100.22");
+
+    // Cookie malformé (%E0%A4%A) : ne doit pas lever d'exception 500
+    authService.setCredentials({ enabled: true, username: "admin", password: "secret-password" });
+    assert.equal(
+      authService.isRequestAuthenticated({ headers: { cookie: "iptv_panel_session=%E0%A4%A" } }),
+      false
+    );
+  });
 });

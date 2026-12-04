@@ -46,6 +46,14 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
 };
 
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+};
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 /**
  * Serveur HTTP natif (zéro dépendance externe) + SSE (Server-Sent Events)
  * pour contrôler le bot IPTV depuis http://localhost:3000.
@@ -355,6 +363,15 @@ export class WebPanelServer {
     const pathname = urlObj.pathname;
     const method = (req.method || "GET").toUpperCase();
 
+    // Protection CSRF / Cross-Site sur toutes les requêtes API mutantes (même sur localhost sans mot de passe)
+    if (pathname.startsWith("/api/") && MUTATING_METHODS.has(method)) {
+      if (!this._isAllowedOrigin(req)) {
+        return this._sendJson(res, 403, {
+          error: "Requête cross-origin refusée (protection CSRF).",
+        });
+      }
+    }
+
     const ctx = { req, res, urlObj, pathname, method };
 
     // --- Routes publiques (Manifest PWA, Auth login/logout/me) + barrière /api/* ---
@@ -439,8 +456,26 @@ export class WebPanelServer {
     };
   }
 
+  _isAllowedOrigin(req) {
+    const fetchSite = String(req.headers?.["sec-fetch-site"] || "").toLowerCase().trim();
+    if (fetchSite === "cross-site") {
+      return false;
+    }
+    const origin = String(req.headers?.origin || "").trim();
+    if (!origin) return true;
+    if (origin === "null") return false;
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const requestHost = String(req.headers?.host || "").toLowerCase().trim();
+      return Boolean(requestHost) && originHost === requestHost;
+    } catch {
+      return false;
+    }
+  }
+
   _handleSse(req, res) {
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
@@ -466,10 +501,24 @@ export class WebPanelServer {
   }
 
   async _serveStatic(pathname, res) {
-    const safePath = pathname === "/" ? "/index.html" : pathname;
-    const resolved = path.normalize(path.join(PUBLIC_DIR, safePath));
-    if (!resolved.startsWith(PUBLIC_DIR)) {
-      res.writeHead(403);
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(pathname === "/" ? "/index.html" : pathname);
+    } catch {
+      res.writeHead(400, SECURITY_HEADERS);
+      res.end("Bad Request");
+      return;
+    }
+    if (decodedPath.includes("\0")) {
+      res.writeHead(400, SECURITY_HEADERS);
+      res.end("Bad Request");
+      return;
+    }
+    const safePath = decodedPath.startsWith("/") ? decodedPath.slice(1) : decodedPath;
+    const resolved = path.resolve(PUBLIC_DIR, safePath);
+    const publicPrefix = PUBLIC_DIR.endsWith(path.sep) ? PUBLIC_DIR : `${PUBLIC_DIR}${path.sep}`;
+    if (resolved !== PUBLIC_DIR && !resolved.startsWith(publicPrefix)) {
+      res.writeHead(403, SECURITY_HEADERS);
       res.end("Forbidden");
       return;
     }
@@ -478,6 +527,7 @@ export class WebPanelServer {
       const content = await fs.readFile(resolved);
       const ext = path.extname(resolved).toLowerCase();
       res.writeHead(200, {
+        ...SECURITY_HEADERS,
         "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
         "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
         Pragma: "no-cache",
@@ -488,6 +538,7 @@ export class WebPanelServer {
       if (!path.extname(safePath)) {
         const html = await fs.readFile(path.join(PUBLIC_DIR, "index.html"));
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
           Pragma: "no-cache",
@@ -495,7 +546,7 @@ export class WebPanelServer {
         res.end(html);
         return;
       }
-      res.writeHead(404);
+      res.writeHead(404, SECURITY_HEADERS);
       res.end("Not Found");
     }
   }
@@ -503,6 +554,7 @@ export class WebPanelServer {
   _sendJson(res, statusCode, payload, extraHeaders = {}) {
     const body = JSON.stringify(payload);
     res.writeHead(statusCode, {
+      ...SECURITY_HEADERS,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       ...extraHeaders,
@@ -512,14 +564,25 @@ export class WebPanelServer {
 
   _readJsonBody(req, maxBytes = 1024 * 1024) {
     return new Promise((resolve, reject) => {
-      let data = "";
+      const chunks = [];
+      let totalBytes = 0;
+      let aborted = false;
+
       req.on("data", (chunk) => {
-        data += chunk.toString("utf8");
-        if (data.length > maxBytes) {
+        if (aborted) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buf.length;
+        if (totalBytes > maxBytes) {
+          aborted = true;
           reject(new Error("Corps de requête trop volumineux."));
+          req.destroy();
+          return;
         }
+        chunks.push(buf);
       });
       req.on("end", () => {
+        if (aborted) return;
+        const data = Buffer.concat(chunks, totalBytes).toString("utf8");
         if (!data.trim()) {
           resolve({});
           return;
@@ -530,7 +593,9 @@ export class WebPanelServer {
           reject(new Error("JSON invalide."));
         }
       });
-      req.on("error", reject);
+      req.on("error", (err) => {
+        if (!aborted) reject(err);
+      });
     });
   }
 }
