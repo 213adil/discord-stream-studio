@@ -636,7 +636,6 @@ export function renderSubscription() {
   const sub = state.subscription;
   if (!sub) return;
   $("subServer").textContent = sub.server || "—";
-  $("subUser").textContent = sub.username || "—";
   $("subStatus").textContent = sub.status || "—";
   $("subExp").textContent = formatFrenchDate(sub.expDate);
   $("subConns").textContent =

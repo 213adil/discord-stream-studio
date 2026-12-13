@@ -44,7 +44,7 @@ export function renderIptvProfiles() {
     const desc =
       p.mode === "m3u"
         ? `M3U · ${p.m3uUrlMasked || "Playlist"}`
-        : `Xtream · ${p.xtreamHost} (${p.xtreamUsername})`;
+        : `Xtream · ${p.xtreamHost}`;
     html += `
       <div class="access-item">
         <div class="access-item-left">

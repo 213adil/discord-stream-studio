@@ -33,11 +33,11 @@ import {
   handlePlayMedia,
   handlePlayCustomUrl,
   handleEnqueue,
-} from "./js/playbackRender.js?v=20261124c";
+} from "./js/playbackRender.js?v=20261213a";
 import {
   renderIptvProfiles,
   fetchCatalog,
-} from "./js/iptvCatalog.js?v=20261124b";
+} from "./js/iptvCatalog.js?v=20261213a";
 import {
   handlePlayPlatformMedia,
   loadTwitchFeed,

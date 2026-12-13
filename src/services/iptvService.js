@@ -388,7 +388,6 @@ export class IptvService {
       this.accountInfo = {
         mode: "M3U",
         server: hostLabel,
-        username: "M3U",
         status: "Active",
         expDate: null,
         activeConnections: null,
@@ -422,7 +421,6 @@ export class IptvService {
       this.accountInfo = {
         mode: "XTREAM",
         server: data?.server_info?.url || hostName,
-        username: userInfo.username || username,
         status: userInfo.status || "Active",
         expDate: Number.isFinite(expEpoch) && expEpoch > 0 ? new Date(expEpoch * 1000).toISOString() : null,
         activeConnections: Number.parseInt(userInfo.active_cons ?? "0", 10),
@@ -438,7 +436,6 @@ export class IptvService {
         this.accountInfo || {
           mode: "XTREAM",
           server: hostName,
-          username,
           status: "Inconnu",
           expDate: null,
           activeConnections: null,

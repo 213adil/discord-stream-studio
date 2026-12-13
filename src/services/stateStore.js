@@ -589,7 +589,6 @@ export class StateStore extends EventEmitter {
         name: p.name,
         mode: p.mode,
         xtreamHost: p.xtreamHost || "",
-        xtreamUsername: p.xtreamUsername || "",
         m3uUrlMasked: p.m3uUrl ? `${p.m3uUrl.slice(0, 28)}…` : "",
         active: Boolean(p.active),
         createdAt: p.createdAt,
