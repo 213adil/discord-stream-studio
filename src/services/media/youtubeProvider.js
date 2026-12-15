@@ -88,6 +88,64 @@ export class YouTubeProviderMixin {
     return unique;
   }
 
+  async _fetchYouTubeSearchHtmlData(query) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      const res = await fetch(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+        {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+          },
+          signal: controller.signal,
+        }
+      );
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const html = await res.text();
+      const markers = ["var ytInitialData = ", "window[\"ytInitialData\"] = ", "ytInitialData = "];
+      for (const marker of markers) {
+        const idx = html.indexOf(marker);
+        if (idx === -1) continue;
+        const start = html.indexOf("{", idx + marker.length);
+        if (start === -1) continue;
+        const end = html.indexOf(";</script>", start);
+        if (end !== -1) {
+          try {
+            return JSON.parse(html.slice(start, end));
+          } catch {
+            // essaie un découpage par accolades équilibrées
+          }
+        }
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        for (let i = start; i < html.length; i += 1) {
+          const ch = html[i];
+          if (inStr) {
+            if (esc) esc = false;
+            else if (ch === "\\") esc = true;
+            else if (ch === "\"") inStr = false;
+          } else if (ch === "\"") {
+            inStr = true;
+          } else if (ch === "{") {
+            depth += 1;
+          } else if (ch === "}") {
+            depth -= 1;
+            if (depth === 0) {
+              return JSON.parse(html.slice(start, i + 1));
+            }
+          }
+        }
+      }
+      throw new Error("ytInitialData introuvable dans la page YouTube.");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async searchYouTube(rawQuery) {
     const q = String(rawQuery || "").trim();
     if (!q) {
@@ -170,18 +228,24 @@ export class YouTubeProviderMixin {
     };
 
     try {
-      const data = await fetchJsonWithTimeout(
-        `${YT_INNERTUBE_WEB}/search`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      let data;
+      try {
+        data = await fetchJsonWithTimeout(
+          `${YT_INNERTUBE_WEB}/search`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            },
+            body: JSON.stringify(payload),
           },
-          body: JSON.stringify(payload),
-        },
-        9000
-      );
+          9000
+        );
+      } catch (innerErr) {
+        logger.debug(`InnerTube search indisponible (${innerErr.message}), repli HTML youtube.com/results...`);
+        data = await this._fetchYouTubeSearchHtmlData(q);
+      }
 
       const channels = [];
       const videos = [];
@@ -302,11 +366,19 @@ export class YouTubeProviderMixin {
   async resolveYouTubePlayable(videoIdOrUrl) {
     const raw = String(videoIdOrUrl || "").trim();
     const isUrl = /^https?:\/\//i.test(raw);
-    const target = isUrl
-      ? raw
-      : /^[a-zA-Z0-9_-]{11}$/.test(raw)
-        ? `https://www.youtube.com/watch?v=${raw}`
-        : `ytsearch1:${raw}`;
+    let target;
+    if (isUrl) {
+      target = raw;
+    } else if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) {
+      target = `https://www.youtube.com/watch?v=${raw}`;
+    } else {
+      const searchRes = await this.searchYouTube(raw).catch(() => ({ videos: [] }));
+      const firstId = searchRes?.videos?.[0]?.id;
+      target =
+        firstId && /^[a-zA-Z0-9_-]{11}$/.test(firstId)
+          ? `https://www.youtube.com/watch?v=${firstId}`
+          : `ytsearch1:${raw}`;
+    }
 
     const accounts = this.stateStore.getMediaAccounts({ includeSecrets: true });
     const info = await runYtDlpJson(target, {

@@ -793,7 +793,12 @@ export class MusicProviderMixin {
       target = track.url;
     } else {
       const searchStr = `${cleanArtist} - ${cleanTitle} audio`.trim();
-      target = `ytsearch1:${searchStr}`;
+      const ytFound = await this.searchYouTube(searchStr).catch(() => ({ videos: [] }));
+      const foundId = ytFound?.videos?.[0]?.id;
+      target =
+        foundId && /^[a-zA-Z0-9_-]{11}$/.test(foundId)
+          ? `https://www.youtube.com/watch?v=${foundId}`
+          : `ytsearch1:${searchStr}`;
     }
 
     const [ytInfo, coverPath, lrcEntries] = await Promise.all([
