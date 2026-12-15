@@ -52,6 +52,23 @@ describe("Fonctionnalités Studio (Entracte, Recorder/Clip, Fiches, Quick Deck &
     assert.ok(args.includes("anullsrc=channel_layout=stereo:sample_rate=48000"));
     assert.ok(args.includes("nut"));
     assert.equal(args[args.indexOf("-r") + 1], "5");
+    assert.match(args[args.indexOf("-af") + 1], /asetpts=N\/SR\/TB/);
+
+    // Mode "transition" (zapping / changement de support sans couper le Go Live)
+    const trFilters = buildIntermissionFilterGraph({
+      mode: "transition",
+      title: "L'Équipe Live",
+      subtitle: "Changement vers IPTV Sport...",
+      positionSec: 120,
+      durationSec: 600,
+      width: 1920,
+      height: 1080,
+    });
+    const trJoined = trFilters.join(",");
+    assert.ok(trJoined.includes("CHANGEMENT DE FLUX"), "Badge transition attendu");
+    assert.ok(trJoined.includes("L\u2019Équipe Live"), "Apostrophe échappée sur carte de transition");
+    assert.ok(trJoined.includes("0x38bdf8"), "Accent cyan attendu en mode transition");
+    assert.equal(trJoined.includes("Position :"), false, "Pas de barre de position VOD en mode transition");
   });
 
   it("Recorder / Clip MP4 : remux -c:v copy, durée -t 30 et respect strict HLS sans -reconnect_at_eof", () => {

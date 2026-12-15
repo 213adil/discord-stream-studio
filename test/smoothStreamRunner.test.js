@@ -6,8 +6,9 @@ import {
   SharedPlaybackClock,
   SmoothMediaWritable,
   flushStaleLiveBurst,
+  getReusableGoLiveConn,
 } from "../src/services/stream/smoothStreamRunner.js";
-import { buildFfmpegArgs } from "../src/services/streamManager.js";
+import { StreamManager, buildFfmpegArgs } from "../src/services/streamManager.js";
 
 const IDR_NALU = Buffer.from([
   0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1e,
@@ -226,5 +227,170 @@ describe("SmoothStreamRunner — Anti-freeze, anti-ralenti & basse latence", () 
     const effAFps = aSent / wallSec;
     assert.ok(effVFps >= 27.5 && effVFps <= 32.5, `vFps anormal après DTS non-monotone: ${effVFps.toFixed(1)}`);
     assert.ok(effAFps >= 46.5 && effAFps <= 53.5, `aFps rafale après DTS non-monotone: ${effAFps.toFixed(1)}`);
+  });
+
+  it("getReusableGoLiveConn réutilise un Go Live sain du même codec et rejette un codec différent ou fermé", () => {
+    const mockConn = { ready: true, _videoPacketizer: {}, _videoCodec: "H264" };
+    const healthyStreamer = {
+      voiceConnection: { streamConnection: { _closed: false, webRtcConn: mockConn } },
+    };
+    assert.equal(getReusableGoLiveConn(healthyStreamer, "H264"), mockConn);
+    assert.equal(getReusableGoLiveConn(healthyStreamer, "VP8"), null, "Doit refuser un changement de codec");
+
+    const closedStreamer = {
+      voiceConnection: { streamConnection: { _closed: true, webRtcConn: mockConn } },
+    };
+    assert.equal(getReusableGoLiveConn(closedStreamer, "H264"), null);
+
+    const notReadyStreamer = {
+      voiceConnection: { streamConnection: { _closed: false, webRtcConn: { ...mockConn, ready: false } } },
+    };
+    assert.equal(getReusableGoLiveConn(notReadyStreamer, "H264"), null);
+  });
+
+  it("buildFfmpegArgs Musique (Vidéo & Audio seul) applique -readrate sur l'entrée vidéo et transmet les headers HTTP", () => {
+    const track = {
+      id: "trk-1",
+      type: "music",
+      isMusic: true,
+      isLive: false,
+      name: "Daft Punk — Harder Better",
+      url: "https://audio.example.com/stream.m4a",
+      headers: {
+        "User-Agent": "CustomUA",
+        Referer: "https://music.youtube.com/",
+      },
+      musicMeta: { title: "Harder Better", artist: "Daft Punk", coverPath: null },
+    };
+    const quality = { resolution: "1080p", width: 1920, height: 1080, fps: 30, bitrateVideo: 4500 };
+    const streamCfg = { videoCodec: "H264", videoEncoder: "nvenc", x264Preset: "superfast", audioBitrate: 192 };
+
+    const visArgs = buildFfmpegArgs(track, quality, streamCfg, { userAgent: "DefaultUA" }, {
+      seekSec: 42,
+      audioOnly: false,
+    });
+    const readrateCount = visArgs.filter((a) => a === "-readrate").length;
+    assert.equal(readrateCount, 2, "Les deux entrées (audio + carte/lavfi) doivent avoir -readrate pour éviter tout débordement de muxing au seek");
+    assert.ok(visArgs.includes("-headers"), "Les headers Referer/Cookie doivent être transmis en mode Musique Vidéo");
+
+    const audArgs = buildFfmpegArgs(track, quality, streamCfg, { userAgent: "DefaultUA" }, {
+      seekSec: 42,
+      audioOnly: true,
+    });
+    assert.ok(audArgs.includes("-vn"));
+    assert.ok(audArgs.includes("-headers"), "Les headers Referer/Cookie doivent être transmis en mode Musique Audio seul");
+    assert.equal(audArgs[audArgs.indexOf("-ss") + 1], "42");
+  });
+
+  it("StreamManager conserve le Go Live sur pause/zapping et gère proprement la bascule Musique Vidéo <-> Audio seul", async () => {
+    const fakeClient = { on() {}, ws: { broadcast() {} }, user: { id: "bot-1" } };
+    const mockConfig = {
+      stream: {
+        ffmpegPath: "ffmpeg",
+        defaultQuality: { resolution: "1080p", width: 1920, height: 1080, fps: 30, bitrateVideo: 4500 },
+        videoCodec: "H264",
+        videoEncoder: "software",
+        x264Preset: "ultrafast",
+        audioBitrate: 192,
+        maxAutoRetries: 2,
+        retryDelayMs: 500,
+        stopLeavesVoice: false,
+        viewerBufferMs: 150,
+      },
+      iptv: { userAgent: "TestAgent" },
+    };
+
+    const sm = new StreamManager(fakeClient, mockConfig);
+    let stopStreamCalls = 0;
+    let launchCalls = [];
+    let transitionCalls = [];
+    let intermissionCalls = 0;
+
+    const fakeRtcConn = { ready: true, _videoPacketizer: {}, _audioPacketizer: {}, _videoCodec: "H264" };
+    sm.streamer = {
+      voiceConnection: {
+        streamConnection: { _closed: false, webRtcConn: fakeRtcConn },
+        webRtcConn: { ready: true },
+        daveReady: true,
+      },
+      stopStream() {
+        stopStreamCalls += 1;
+        this.voiceConnection.streamConnection = undefined;
+      },
+      joinVoice: async () => {},
+      leaveVoice() {},
+    };
+    sm.voiceState = { guildId: "g1", guildName: "G1", channelId: "c1", channelName: "Salon" };
+    sm._startTransitionCard = async (ch, opts) => {
+      transitionCalls.push({ name: ch?.name, msg: opts?.customMessage || "" });
+    };
+    sm._launchIntermissionPipeline = async () => {
+      intermissionCalls += 1;
+      sm.state.intermissionActive = true;
+    };
+    sm._launchStreamPipeline = async (ch) => {
+      const isAudioOnly = sm._isChannelAudioOnly(ch);
+      sm.state.status = "running";
+      sm.state.channel = ch;
+      sm.state.audioOnly = isAudioOnly;
+      if (!isAudioOnly) {
+        sm.streamer.voiceConnection.streamConnection = { _closed: false, webRtcConn: fakeRtcConn };
+      }
+      launchCalls.push({ name: ch.name, audioOnly: isAudioOnly, seekOffsetSec: sm.state.playback.seekOffsetSec });
+    };
+
+    // 1. Zapping chaîne A -> chaîne B : Go Live conservé (0 appel stopStream) + carte de transition déclenchée
+    sm.state.status = "running";
+    sm.state.channel = { id: "ch1", type: "live", name: "TF1" };
+    await sm.startChannel(
+      { guild: { id: "g1", name: "G1" }, channel: { id: "c1", name: "Salon" } },
+      { id: "ch2", type: "live", name: "M6", group: "TNT", url: "http://example.com/m6.ts" }
+    );
+    assert.equal(stopStreamCalls, 0, "Le Go Live ne doit PAS être coupé lors d'un changement de chaîne");
+    assert.equal(transitionCalls.length, 1, "Une carte de transition doit être affichée au zapping");
+    assert.equal(transitionCalls[0].name, "M6");
+
+    // 2. Pause -> Entracte puis Resume : Go Live conservé (0 appel stopStream)
+    await sm.pause();
+    assert.equal(stopStreamCalls, 0, "La pause ne doit PAS couper le Go Live");
+    assert.equal(intermissionCalls, 1, "La carte d'entracte doit prendre le relais sur le même Go Live");
+    assert.equal(sm.state.status, "paused");
+
+    await sm.resume();
+    assert.equal(stopStreamCalls, 0, "La reprise ne doit PAS couper le Go Live");
+    assert.equal(sm.state.status, "running");
+
+    // 3. Musique AVEC vidéo -> bascule directe SANS vidéo (musicAudioOnly: false -> true)
+    sm.musicAudioOnly = false;
+    sm.state.channel = { id: "m1", type: "music", isMusic: true, name: "Track 1", url: "http://example.com/a.m4a" };
+    sm.state.audioOnly = false;
+    sm.state.playback = { ...sm.state.playback, isVod: true, positionSec: 95, durationSec: 100 };
+
+    await sm.applyStreamSettings({ musicAudioOnly: true });
+    assert.equal(stopStreamCalls, 1, "Le passage en Audio seul doit fermer proprement le Go Live");
+    assert.equal(sm.state.audioOnly, true);
+    assert.equal(launchCalls.at(-1).audioOnly, true);
+    assert.equal(launchCalls.at(-1).seekOffsetSec, 95);
+
+    // 4. Inverse : Musique SANS vidéo -> bascule directe AVEC vidéo (musicAudioOnly: true -> false)
+    sm.state.playback.positionSec = 99; // Proche de la fin (100s) -> doit être borné à 97s (dur - 3)
+    await sm.applyStreamSettings({ musicAudioOnly: false });
+    assert.equal(sm.state.audioOnly, false);
+    assert.equal(launchCalls.at(-1).audioOnly, false);
+    assert.equal(launchCalls.at(-1).seekOffsetSec, 97, "seekOffsetSec doit être borné à durationSec - 3");
+
+    // 5. Bascule pendant la pause (Musique Vidéo en pause -> Audio seul) : reste en pause sans relancer le son !
+    const launchesBeforePauseToggle = launchCalls.length;
+    await sm.pause();
+    await sm.applyStreamSettings({ musicAudioOnly: true });
+    assert.equal(sm.state.status, "paused", "Doit rester en pause lors d'un toggle audio/vidéo en pause");
+    assert.equal(sm.state.audioOnly, true);
+    assert.equal(launchCalls.length, launchesBeforePauseToggle, "Ne doit pas relancer la lecture pendant la pause");
+
+    // 6. Arrêt explicite (!stop) : doit bien fermer le Go Live
+    sm.streamer.voiceConnection.streamConnection = { _closed: false, webRtcConn: fakeRtcConn };
+    const stopsBeforeExplicit = stopStreamCalls;
+    await sm.stopStream();
+    assert.equal(stopStreamCalls, stopsBeforeExplicit + 1, "Un arrêt explicite doit bien fermer le Go Live");
   });
 });

@@ -375,11 +375,29 @@ export function flushStaleLiveBurst(videoPipe, audioPipe, { codecName = "H264", 
 }
 
 /**
+ * Retourne la connexion WebRTC Go Live déjà ouverte si elle est saine et compatible
+ * avec le codec demandé (évite de couper le Go Live lors d'une pause ou d'un zapping !).
+ */
+export function getReusableGoLiveConn(streamer, desiredCodec = "H264") {
+  const streamConn = streamer?.voiceConnection?.streamConnection;
+  if (!streamConn || streamConn._closed) return null;
+  const conn = streamConn.webRtcConn;
+  if (!conn || !conn.ready) return null;
+  const normalizedDesired = String(desiredCodec || "H264").toUpperCase();
+  if (conn._videoPacketizer && conn._videoCodec && conn._videoCodec !== normalizedDesired) {
+    return null;
+  }
+  return conn;
+}
+
+/**
  * Diffuse un flux NUT FFmpeg vers Discord Go Live avec :
- * 1. Ouverture WebRTC (`createStream`) EN PARALLÈLE du `demux()` (gagne 2-4s au démarrage !)
+ * 1. Réutilisation transparente du Go Live existant (zéro coupure sur pause/zapping) OU
+ *    ouverture WebRTC (`createStream`) EN PARALLÈLE du `demux()` (gagne 2-4s au démarrage !)
  * 2. Instrumentation PacingHandler AVANT `setPacketizer()` (0 frame envoyée sans le Windows timer-fix !)
- * 3. Tampon serré (512 Ko Live / 1 Mo VOD) + purge du burst initial Xtream jusqu'au dernier IDR
- * 4. Horloge partagée A/V + pacing compensé Windows (30/50/60 fps exacts, zéro ralenti, zéro burst)
+ * 3. Continuité SRTP/RTP stricte (ne réinitialise jamais un packetizer déjà actif sur le même codec)
+ * 4. Tampon serré (512 Ko Live / 1 Mo VOD) + purge du burst initial Xtream jusqu'au dernier IDR
+ * 5. Horloge partagée A/V + pacing compensé Windows (30/50/60 fps exacts, zéro ralenti, zéro burst)
  */
 export async function runSmoothGoLiveStream(
   rawInputStream,
@@ -390,6 +408,10 @@ export async function runSmoothGoLiveStream(
     frameRate,
     codecFallback = "H264",
     isLive = true,
+    reuseExistingStream = false,
+    keepStreamOnExit = false,
+    shouldKeepStreamOnExit = null,
+    onBeforeAttach = null,
     onKeyframe = null,
     onWebRtcConn = null,
     onReadyWaitDone = null,
@@ -400,6 +422,11 @@ export async function runSmoothGoLiveStream(
   if (!streamer.voiceConnection) {
     throw new Error("Bot is not connected to a voice channel");
   }
+
+  const isKeepingStream = () =>
+    typeof shouldKeepStreamOnExit === "function"
+      ? Boolean(shouldKeepStreamOnExit())
+      : Boolean(keepStreamOnExit);
 
   // Tampon modéré entre stdout FFmpeg et LibavDemuxer :
   // 512 Ko sur Live (~0.9s à 4.5 Mbps) : absorbe le jitter MPEG-TS sans créer 10-20s de latence !
@@ -421,15 +448,40 @@ export async function runSmoothGoLiveStream(
     }
   };
 
-  // Démarre la négociation Go Live Discord EN PARALLÈLE du probe NUT FFmpeg !
-  const connPromise = streamer.createStream().then((c) => {
+  // Coupe immédiatement le pipe d'entrée si annulé PENDANT demux() (évite tout blocage au zapping rapide)
+  const onEarlyAbort = () => stopInputPipe();
+  cancelSignal?.addEventListener("abort", onEarlyAbort, { once: true });
+
+  // Réutilise le Go Live actif s'il est sain et du même codec, sinon ouvre en parallèle du demux()
+  const reusableConn = reuseExistingStream ? getReusableGoLiveConn(streamer, codecFallback) : null;
+  let reusedExisting = Boolean(reusableConn);
+
+  let connPromise;
+  if (reusableConn) {
     try {
-      onWebRtcConn?.(c);
+      onWebRtcConn?.(reusableConn);
     } catch {
       // ignore
     }
-    return c;
-  });
+    connPromise = Promise.resolve(reusableConn);
+  } else {
+    // S'il restait un streamConnection fermé ou d'un autre codec, on le ferme proprement avant createStream()
+    if (streamer.voiceConnection.streamConnection && typeof streamer.stopStream === "function") {
+      try {
+        streamer.stopStream();
+      } catch {
+        // ignore
+      }
+    }
+    connPromise = streamer.createStream().then((c) => {
+      try {
+        onWebRtcConn?.(c);
+      } catch {
+        // ignore
+      }
+      return c;
+    });
+  }
 
   let demuxResult;
   let conn;
@@ -439,38 +491,86 @@ export async function runSmoothGoLiveStream(
       connPromise,
     ]);
   } catch (err) {
+    cancelSignal?.removeEventListener("abort", onEarlyAbort);
     stopInputPipe();
-    try {
-      streamer.stopStream();
-    } catch {
-      // ignore
+    if (!isKeepingStream()) {
+      try {
+        streamer.stopStream();
+      } catch {
+        // ignore
+      }
     }
     throw err;
   }
 
+  cancelSignal?.removeEventListener("abort", onEarlyAbort);
+
   const { video, audio } = demuxResult;
   if (cancelSignal?.aborted) {
-    try {
-      streamer.stopStream();
-    } catch {
-      // ignore
+    if (!isKeepingStream()) {
+      try {
+        streamer.stopStream();
+      } catch {
+        // ignore
+      }
     }
     stopInputPipe();
     throw cancelSignal.reason || new Error("Aborted");
   }
   if (!video) {
-    try {
-      streamer.stopStream();
-    } catch {
-      // ignore
+    if (!isKeepingStream()) {
+      try {
+        streamer.stopStream();
+      } catch {
+        // ignore
+      }
     }
     stopInputPipe();
     throw new Error("No video stream in media");
   }
 
+  // Stoppe proprement une éventuelle carte de transition qui tournait sur le même conn
+  // juste AVANT d'y attacher le nouveau flux (zéro entrelacement de paquets !)
+  if (typeof onBeforeAttach === "function") {
+    await onBeforeAttach();
+  }
+  if (cancelSignal?.aborted) {
+    if (!isKeepingStream()) {
+      try {
+        streamer.stopStream();
+      } catch {
+        // ignore
+      }
+    }
+    stopInputPipe();
+    throw cancelSignal.reason || new Error("Aborted");
+  }
+
+  // Si la connexion réutilisée s'est fermée pendant demux(), on recrée un Go Live sain automatiquement
+  if (reusedExisting && (!conn.ready || conn.mediaConnection?._closed)) {
+    reusedExisting = false;
+    try {
+      streamer.stopStream();
+    } catch {
+      // ignore
+    }
+    conn = await streamer.createStream();
+  }
+
   const codecName = VIDEO_CODEC_MAP[video.codec] || codecFallback;
   onWebRtcConn?.(conn);
-  conn.setPacketizer(codecName);
+
+  // CRITIQUE SRTP : ne JAMAIS recréer le packetizer sur un Go Live réutilisé avec le même codec,
+  // sinon sequenceNumber/timestamp retombent à 0 et la protection anti-replay SRTP gèle les viewers !
+  const needsPacketizerInit =
+    !reusedExisting ||
+    !conn._videoPacketizer ||
+    !conn._audioPacketizer ||
+    conn._videoCodec !== codecName;
+  if (needsPacketizerInit) {
+    conn.setPacketizer(codecName);
+  }
+
   conn.mediaConnection.setSpeaking(true);
   conn.mediaConnection.setVideoAttributes(true, {
     width: Math.round(width || video.width || 1920),
@@ -483,10 +583,12 @@ export async function runSmoothGoLiveStream(
   const readyDeadline = readyStart + 6000;
   while (!conn.ready && Date.now() < readyDeadline) {
     if (cancelSignal?.aborted) {
-      try {
-        streamer.stopStream();
-      } catch {
-        // ignore
+      if (!isKeepingStream()) {
+        try {
+          streamer.stopStream();
+        } catch {
+          // ignore
+        }
       }
       stopInputPipe();
       throw cancelSignal.reason || new Error("Aborted");
@@ -494,10 +596,11 @@ export async function runSmoothGoLiveStream(
     await delay(25);
   }
 
-  // Petit pré-tampon anti-jitter (250ms max sur Live)
+  // Petit pré-tampon anti-jitter (250ms max sur Live, raccourci à 100ms sur Go Live réutilisé)
   const waitedMs = Date.now() - readyStart;
-  if (isLive && waitedMs < 250 && !cancelSignal?.aborted) {
-    await delay(250 - waitedMs);
+  const targetPrebufferMs = reusedExisting ? 100 : 250;
+  if (isLive && waitedMs < targetPrebufferMs && !cancelSignal?.aborted) {
+    await delay(targetPrebufferMs - waitedMs);
   }
 
   // Sur Live, purge un éventuel burst initial accumulé pendant le handshake WebRTC pour coller au direct !
@@ -514,10 +617,10 @@ export async function runSmoothGoLiveStream(
   }
 
   if (onReadyWaitDone) {
-    onReadyWaitDone({ waitedMs: Date.now() - readyStart, ready: conn.ready });
+    onReadyWaitDone({ waitedMs: Date.now() - readyStart, ready: conn.ready, reusedExisting });
   }
   logger.debug(
-    `WebRTC prêt en ${Date.now() - readyStart}ms (ready=${conn.ready}, tampon=${Math.round(bufferedInput.readableLength / 1024)} Ko).`
+    `WebRTC prêt en ${Date.now() - readyStart}ms (ready=${conn.ready}, reused=${reusedExisting}, tampon=${Math.round(bufferedInput.readableLength / 1024)} Ko).`
   );
 
   // Horloge monotone partagée entre Audio et Vidéo (zéro désynchro & zéro ralenti)
@@ -568,16 +671,18 @@ export async function runSmoothGoLiveStream(
         }
       }
       stopInputPipe();
-      try {
-        streamer.stopStream();
-      } catch {
-        // ignore
-      }
-      try {
-        conn.mediaConnection.setSpeaking(false);
-        conn.mediaConnection.setVideoAttributes(false);
-      } catch {
-        // ignore
+      if (!isKeepingStream()) {
+        try {
+          streamer.stopStream();
+        } catch {
+          // ignore
+        }
+        try {
+          conn.mediaConnection.setSpeaking(false);
+          conn.mediaConnection.setVideoAttributes(false);
+        } catch {
+          // ignore
+        }
       }
     };
 

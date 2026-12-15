@@ -20,9 +20,11 @@ function formatShortHms(totalSec) {
 }
 
 /**
- * Construit les filtres FFmpeg d'une carte PNG « Pause Cinéma / Entracte » (rendue 1 seule fois).
+ * Construit les filtres FFmpeg d'une carte PNG « Pause Cinéma / Entracte » ou « Changement de flux »
+ * (rendue 1 seule fois en ~100ms).
  */
 export function buildIntermissionFilterGraph({
+  mode = "pause",
   title = "Lecture en pause",
   subtitle = "",
   nextUpTitle = "",
@@ -32,11 +34,12 @@ export function buildIntermissionFilterGraph({
   width = 1920,
   height = 1080,
 } = {}) {
+  const isTransition = mode === "transition";
   const fontFile = detectSystemFontFile();
   const fontArg = fontFile ? `fontfile='${escapeFilterPath(fontFile)}':` : "";
 
   const padX = Math.round(width * 0.08);
-  const badgeW = Math.round(width * 0.24);
+  const badgeW = Math.round(width * (isTransition ? 0.36 : 0.24));
   const badgeH = Math.round(height * 0.055);
   const badgeY = Math.round(height * 0.24);
 
@@ -45,22 +48,27 @@ export function buildIntermissionFilterGraph({
   const subPx = Math.max(18, Math.round(height * 0.028));
   const smallPx = Math.max(15, Math.round(height * 0.022));
 
-  const safeBadge = escapeDrawtext("PAUSE  ·  ENTRACTE");
-  const safeTitle = escapeDrawtext(String(title || "Lecture en pause").slice(0, 56));
-  const safeSub = escapeDrawtext(
-    String(
-      customMessage ||
-        subtitle ||
-        "La diffusion reprend dans un instant — le Go Live reste actif."
-    ).slice(0, 88)
+  const accentTop = isTransition ? "0x38bdf8@0.95" : "0x9a7dff@0.95";
+  const accentBadge = isTransition ? "0x0284c7@0.92" : "0x6d6af8@0.92";
+  const accentBar = isTransition ? "0x38bdf8@1.0" : "0x9a7dff@1.0";
+
+  const safeBadge = escapeDrawtext(
+    isTransition ? "CHANGEMENT DE FLUX  ·  CHARGEMENT" : "PAUSE  ·  ENTRACTE"
   );
+  const defaultTitle = isTransition ? "Chargement du flux..." : "Lecture en pause";
+  const defaultSub = isTransition
+    ? "Transition en cours — le Go Live reste actif."
+    : "La diffusion reprend dans un instant — le Go Live reste actif.";
+
+  const safeTitle = escapeDrawtext(String(title || defaultTitle).slice(0, 56));
+  const safeSub = escapeDrawtext(String(customMessage || subtitle || defaultSub).slice(0, 88));
 
   const filters = [
     // Cadre central subtil façon écran cinéma
     `drawbox=x=${Math.round(width * 0.05)}:y=${Math.round(height * 0.14)}:w=${Math.round(width * 0.9)}:h=${Math.round(height * 0.72)}:color=0x131524@0.92:t=fill`,
-    `drawbox=x=${Math.round(width * 0.05)}:y=${Math.round(height * 0.14)}:w=${Math.round(width * 0.9)}:h=4:color=0x9a7dff@0.95:t=fill`,
-    // Badge PAUSE · ENTRACTE
-    `drawbox=x=${padX}:y=${badgeY}:w=${badgeW}:h=${badgeH}:color=0x6d6af8@0.92:t=fill`,
+    `drawbox=x=${Math.round(width * 0.05)}:y=${Math.round(height * 0.14)}:w=${Math.round(width * 0.9)}:h=4:color=${accentTop}:t=fill`,
+    // Badge PAUSE · ENTRACTE ou CHANGEMENT DE FLUX
+    `drawbox=x=${padX}:y=${badgeY}:w=${badgeW}:h=${badgeH}:color=${accentBadge}:t=fill`,
     `drawtext=${fontArg}expansion=none:text='${safeBadge}':x=${padX + 20}:y=${badgeY + Math.round((badgeH - badgePx) / 2)}:fontsize=${badgePx}:fontcolor=0xffffff`,
     // Titre principal
     `drawtext=${fontArg}expansion=none:text='${safeTitle}':x=${padX}:y=${Math.round(height * 0.36)}:fontsize=${titlePx}:fontcolor=0xf4f4f8`,
@@ -68,8 +76,8 @@ export function buildIntermissionFilterGraph({
     `drawtext=${fontArg}expansion=none:text='${safeSub}':x=${padX}:y=${Math.round(height * 0.47)}:fontsize=${subPx}:fontcolor=0xa1a4b8`,
   ];
 
-  // Barre de progression VOD si applicable
-  if (durationSec > 0 && positionSec >= 0) {
+  // Barre de progression VOD si applicable (ou indicateur de transition)
+  if (!isTransition && durationSec > 0 && positionSec >= 0) {
     const pct = Math.min(1, Math.max(0, positionSec / durationSec));
     const barW = Math.round(width * 0.84);
     const barH = Math.max(8, Math.round(height * 0.012));
@@ -79,9 +87,20 @@ export function buildIntermissionFilterGraph({
       `Position : ${formatShortHms(positionSec)} / ${formatShortHms(durationSec)} (${Math.round(pct * 100)}%)`
     );
     filters.push(`drawbox=x=${padX}:y=${barY}:w=${barW}:h=${barH}:color=0x2a2e45@1.0:t=fill`);
-    filters.push(`drawbox=x=${padX}:y=${barY}:w=${fillW}:h=${barH}:color=0x9a7dff@1.0:t=fill`);
+    filters.push(`drawbox=x=${padX}:y=${barY}:w=${fillW}:h=${barH}:color=${accentBar}:t=fill`);
     filters.push(
       `drawtext=${fontArg}expansion=none:text='${posLabel}':x=${padX}:y=${barY + barH + 14}:fontsize=${smallPx}:fontcolor=0xc7cbdf`
+    );
+  } else if (isTransition) {
+    const barW = Math.round(width * 0.84);
+    const barH = Math.max(6, Math.round(height * 0.009));
+    const barY = Math.round(height * 0.61);
+    const fillW = Math.round(barW * 0.35);
+    const hintLabel = escapeDrawtext("Connexion au nouveau média en cours — ne quittez pas le stream.");
+    filters.push(`drawbox=x=${padX}:y=${barY}:w=${barW}:h=${barH}:color=0x2a2e45@1.0:t=fill`);
+    filters.push(`drawbox=x=${padX}:y=${barY}:w=${fillW}:h=${barH}:color=${accentBar}:t=fill`);
+    filters.push(
+      `drawtext=${fontArg}expansion=none:text='${hintLabel}':x=${padX}:y=${barY + barH + 14}:fontsize=${smallPx}:fontcolor=0x93c5fd`
     );
   }
 
@@ -111,12 +130,13 @@ export async function renderIntermissionCardImage(ffmpegPath, options = {}) {
 
   const outDir = path.join(os.tmpdir(), "discord-iptv-intermission");
   await fs.promises.mkdir(outDir, { recursive: true });
+  const modePrefix = options.mode === "transition" ? "transition" : "pause";
   const hash = crypto
     .createHash("sha1")
-    .update(`${options.title || ""}|${options.positionSec || 0}|${options.nextUpTitle || ""}|${Date.now()}`)
+    .update(`${modePrefix}|${options.title || ""}|${options.positionSec || 0}|${options.nextUpTitle || ""}|${Date.now()}`)
     .digest("hex")
     .slice(0, 12);
-  const outPath = path.join(outDir, `pause-${hash}.png`);
+  const outPath = path.join(outDir, `${modePrefix}-${hash}.png`);
 
   const args = [
     "-hide_banner",
@@ -208,7 +228,8 @@ export function buildIntermissionFfmpegArgs(cardPath, quality, streamConfig) {
     args.push(
       "-c:v", "h264_nvenc", "-preset", "p3", "-tune", "ull", "-rc", "cbr", "-cbr", "true",
       "-zerolatency", "1", "-rc-lookahead", "0", "-no-scenecut", "1", "-strict_gop", "1",
-      "-multipass", "disabled", "-pix_fmt", "yuv420p", "-bf", "0", "-forced-idr", "1", "-g", String(gopSize),
+      "-multipass", "disabled", "-spatial-aq", "0", "-temporal-aq", "0",
+      "-pix_fmt", "yuv420p", "-bf", "0", "-forced-idr", "1", "-g", String(gopSize),
       "-b:v", `${bitrateVideo}k`, "-maxrate", `${bitrateVideo}k`, "-bufsize", `${vbvBufSize}k`
     );
   } else {
@@ -221,7 +242,7 @@ export function buildIntermissionFfmpegArgs(cardPath, quality, streamConfig) {
 
   args.push(
     "-c:a", "libopus", "-ar", "48000", "-ac", "2", "-b:a", `${Math.min(96, audioBitrate || 96)}k`,
-    "-frame_duration", "20",
+    "-frame_duration", "20", "-af", "asetpts=N/SR/TB",
     "-f", "nut", "-avoid_negative_ts", "make_zero", "-max_interleave_delta", "0",
     "-flush_packets", "1", "-max_muxing_queue_size", "512", "pipe:1"
   );

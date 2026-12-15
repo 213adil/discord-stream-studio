@@ -25,7 +25,10 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
   const meta = channel.musicMeta || {};
 
   const userAgent = channel.headers?.["User-Agent"] || iptvConfig.userAgent;
+  const referer = channel.headers?.["Referer"] || "";
+  const cookieHeader = channel.headers?.["Cookie"] || "";
   const isHttp = /^https?:\/\//i.test(channel.url);
+  const inputReadrate = channel.isLive ? "1" : "1.05";
 
   const inputArgs = [
     "-hide_banner",
@@ -40,7 +43,7 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
 
   // Input 0 : flux audio
   if (seekSec > 0 && !channel.isLive) inputArgs.push("-ss", String(seekSec));
-  if (!channel.isLive) inputArgs.push("-readrate", "1.05");
+  if (!channel.isLive) inputArgs.push("-readrate", inputReadrate);
   if (isHttp) {
     inputArgs.push(
       "-user_agent",
@@ -54,6 +57,12 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
       "-rw_timeout",
       "15000000"
     );
+    const extraHeaders = [];
+    if (referer) extraHeaders.push(`Referer: ${referer}`);
+    if (cookieHeader) extraHeaders.push(`Cookie: ${cookieHeader}`);
+    if (extraHeaders.length > 0) {
+      inputArgs.push("-headers", `${extraHeaders.join("\r\n")}\r\n`);
+    }
     if (channel.isLive && !/\.m3u8(\?|$)/i.test(String(channel.url || ""))) {
       inputArgs.push("-reconnect_at_eof", "1");
     }
@@ -63,8 +72,9 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
   const videoArgs = [];
   if (hasPreRenderedCard) {
     // Chemin ultra-rapide : carte TV statique déjà rendue en PNG !
-    inputArgs.push("-thread_queue_size", "1024");
-    if (channel.isLive) inputArgs.push("-readrate", "1");
+    // CRITIQUE : -readrate identique à l'audio (évite que la boucle PNG ne sature max_muxing_queue_size
+    // pendant un seek HTTP -ss lors du switch Audio-Seul -> Vidéo !).
+    inputArgs.push("-thread_queue_size", "1024", "-readrate", inputReadrate);
     inputArgs.push("-loop", "1", "-framerate", String(fps), "-i", cardPath);
     if (hasLyrics) {
       videoArgs.push("-vf", `ass='${escapeFilterPath(assPath)}'`);
@@ -82,6 +92,7 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
       overlays.push(`ass='${escapeFilterPath(assPath)}'`);
     }
     if (hasCover) {
+      inputArgs.push("-thread_queue_size", "1024", "-readrate", inputReadrate);
       inputArgs.push("-loop", "1", "-framerate", String(fps), "-i", meta.coverPath);
       const coverSize = Math.round(height * 0.44);
       const leftX = Math.round(width * 0.06);
@@ -92,6 +103,7 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
         `[bg][cov]overlay=${leftX}:${coverY},${overlays.join(",")}[vout]`;
       videoArgs.push("-filter_complex", filterComplex, "-map", "[vout]", "-map", "0:a:0");
     } else {
+      inputArgs.push("-thread_queue_size", "1024", "-readrate", inputReadrate);
       inputArgs.push("-f", "lavfi", "-i", `color=c=#0d0e1a:s=${width}x${height}:r=${fps}`);
       videoArgs.push("-filter_complex", `[1:v]${overlays.join(",")}[vout]`, "-map", "[vout]", "-map", "0:a:0");
     }
@@ -149,6 +161,8 @@ export function buildMusicAudioOnlyFfmpegArgs(channel, streamConfig, iptvConfig,
   const seekSec = Math.max(0, Math.floor(Number(playbackOpts.seekSec) || 0));
   const volumePercent = Math.min(200, Math.max(0, Number(playbackOpts.volumePercent ?? 100)));
   const userAgent = channel.headers?.["User-Agent"] || iptvConfig.userAgent;
+  const referer = channel.headers?.["Referer"] || "";
+  const cookieHeader = channel.headers?.["Cookie"] || "";
   const isHttp = /^https?:\/\//i.test(channel.url);
 
   const inputArgs = [
@@ -177,6 +191,12 @@ export function buildMusicAudioOnlyFfmpegArgs(channel, streamConfig, iptvConfig,
       "-rw_timeout",
       "15000000"
     );
+    const extraHeaders = [];
+    if (referer) extraHeaders.push(`Referer: ${referer}`);
+    if (cookieHeader) extraHeaders.push(`Cookie: ${cookieHeader}`);
+    if (extraHeaders.length > 0) {
+      inputArgs.push("-headers", `${extraHeaders.join("\r\n")}\r\n`);
+    }
     if (channel.isLive && !/\.m3u8(\?|$)/i.test(String(channel.url || ""))) {
       inputArgs.push("-reconnect_at_eof", "1");
     }

@@ -416,7 +416,14 @@ function bindEvents() {
   });
 
   // Toggle rapide Audio vocal seul / Écran TV + Paroles dans l'onglet Musique (et sauvegarde immédiate du switch Paramètres)
+  let musicAudioSwitchInFlight = false;
   async function applyMusicAudioOnlySetting(nextVal) {
+    if (musicAudioSwitchInFlight) return;
+    musicAudioSwitchInFlight = true;
+    const quickBtn = $("musicAudioOnlyQuickBtn");
+    const chk = $("setMusicAudioOnly");
+    if (quickBtn) quickBtn.disabled = true;
+    if (chk) chk.disabled = true;
     try {
       const data = await api("/api/settings", {
         method: "POST",
@@ -439,6 +446,10 @@ function bindEvents() {
     } catch (err) {
       showToast(err.message, "error");
       renderSettingsForm();
+    } finally {
+      musicAudioSwitchInFlight = false;
+      if (quickBtn) quickBtn.disabled = false;
+      if (chk) chk.disabled = false;
     }
   }
 

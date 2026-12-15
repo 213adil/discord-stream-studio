@@ -32,7 +32,11 @@ import {
   captureLivePreviewJpeg,
   renderPreviewFromKeyframeBuffer,
 } from "./stream/intermissionCard.js";
-import { runSmoothGoLiveStream, SmoothMediaWritable } from "./stream/smoothStreamRunner.js";
+import {
+  getReusableGoLiveConn,
+  runSmoothGoLiveStream,
+  SmoothMediaWritable,
+} from "./stream/smoothStreamRunner.js";
 
 export {
   detectSystemFontFile,
@@ -99,6 +103,8 @@ export class StreamManager {
     this._activeMusicAssPath = null;
     this._activeMusicCardPath = null;
     this._activeIntermissionCardPath = null;
+    this._transitionState = null;
+    this._keepGoLiveOnNextAbort = false;
     this._lastKeyframeAnnexB = null;
     this._previewCache = { ts: 0, buffer: null, pending: null };
 
@@ -466,14 +472,39 @@ export class StreamManager {
     // Sauvegarde la position VOD précédente avant de changer de média
     this._persistCurrentVodProgress();
 
-    if (this._hasActiveStream() || this.state.status === "paused") {
-      logger.info("Changement de chaîne détecté : arrêt propre du stream en cours...");
-      await this._stopStreamInternal();
-    }
-
     const mustJoinVoice =
       this.voiceState.guildId !== targetGuildId ||
       this.voiceState.channelId !== targetChannelId;
+    const targetIsAudioOnly = this._isChannelAudioOnly(iptvChannel);
+    const wasAudioOnly = Boolean(this.state.audioOnly);
+    const hadGoLive = Boolean(this.streamer?.voiceConnection?.streamConnection);
+    const canKeepGoLive = !mustJoinVoice && !targetIsAudioOnly && this._hasReusableGoLive();
+
+    if (this._hasActiveStream() || this.state.status === "paused") {
+      logger.info(
+        canKeepGoLive
+          ? "Changement de flux détecté : maintien du Go Live avec carte de transition..."
+          : "Changement de chaîne détecté : arrêt propre du stream en cours..."
+      );
+      await this._stopStreamInternal({
+        keepGoLive: canKeepGoLive,
+        silent: canKeepGoLive,
+      });
+
+      if (canKeepGoLive) {
+        await this._startTransitionCard(iptvChannel, {
+          customMessage: `Changement vers ${iptvChannel.group || "le nouveau flux"}…`,
+        }).catch((err) => {
+          logger.debug(`Carte de transition ignorée : ${err.message}`);
+        });
+      } else if (hadGoLive && targetIsAudioOnly) {
+        // Laisse Discord finaliser STREAM_DELETE avant de basculer sur l'audio vocal
+        await this._delay(300);
+      } else if (wasAudioOnly && !targetIsAudioOnly && !mustJoinVoice) {
+        // Laisse l'état speaking du salon vocal se stabiliser avant d'ouvrir un Go Live
+        await this._delay(200);
+      }
+    }
 
     if (mustJoinVoice) {
       if (this.voiceState.channelId) {
@@ -673,24 +704,42 @@ export class StreamManager {
       const savedPlayback = {
         ...this.state.playback,
         paused: true,
-        seekOffsetSec: isVod ? this.state.playback.positionSec : 0,
+        seekOffsetSec: isVod
+          ? this._clampVodSeekSec(this.state.playback.positionSec, this.state.playback.durationSec)
+          : 0,
       };
+      const willShowIntermission = Boolean(
+        this.pauseIntermissionScreen && !wasAudioOnly && this.voiceState.channelId
+      );
+      const keepGoLive = willShowIntermission && this._hasReusableGoLive();
 
       if (isVod) this._persistCurrentVodProgress();
       this._clearRetryTimer();
-      await this._stopStreamInternal({ keepPlayback: true });
+      await this._stopStreamInternal({
+        keepPlayback: true,
+        keepGoLive,
+        silent: true,
+      });
 
       this.state.status = "paused";
       this.state.channel = savedChannel;
+      this.state.audioOnly = wasAudioOnly;
       this.state.playback = savedPlayback;
       this.state.intermissionActive = false;
       this.state.intermissionMessage = String(customMessage || "").trim().slice(0, 88);
 
-      if (this.pauseIntermissionScreen && !wasAudioOnly && this.voiceState.channelId) {
+      if (willShowIntermission) {
         try {
           await this._launchIntermissionPipeline(savedChannel, savedPlayback, this.state.intermissionMessage);
         } catch (err) {
           logger.warn(`Carte d'entracte indisponible (pause classique utilisée) : ${err.message}`);
+          if (keepGoLive) {
+            try {
+              this.streamer.stopStream();
+            } catch {
+              // ignore
+            }
+          }
         }
       }
 
@@ -703,7 +752,7 @@ export class StreamManager {
   }
 
   /**
-   * Reprend un film VOD / épisode ou un live mis en pause / entracte.
+   * Reprend un film VOD / épisode ou un live mis en pause / entracte sans couper le Go Live.
    */
   async resume() {
     return this._withLock(async () => {
@@ -711,15 +760,23 @@ export class StreamManager {
         throw new Error("Aucune lecture n'est actuellement en pause.");
       }
       const currentChannel = this.state.channel;
+      const targetIsAudioOnly = this._isChannelAudioOnly(currentChannel);
       const savedPlayback = {
         ...this.state.playback,
         paused: false,
-        seekOffsetSec: this.state.playback.isVod ? this.state.playback.positionSec : 0,
+        seekOffsetSec: this.state.playback.isVod
+          ? this._clampVodSeekSec(this.state.playback.positionSec, this.state.playback.durationSec)
+          : 0,
       };
+      const canKeepGoLive = !targetIsAudioOnly && this._hasReusableGoLive();
 
-      // Stoppe l'éventuel pipeline d'entracte avant de relancer le vrai flux
+      // Stoppe l'éventuel pipeline d'entracte en conservant le Go Live ouvert
       if (this.state.intermissionActive || this._activeFfmpegProcess) {
-        await this._stopStreamInternal({ keepPlayback: true });
+        await this._stopStreamInternal({
+          keepPlayback: true,
+          keepGoLive: canKeepGoLive,
+          silent: true,
+        });
       }
 
       if (!this.voiceState.channelId && this._lastVoiceTarget) {
@@ -730,6 +787,12 @@ export class StreamManager {
           channelId: this._lastVoiceTarget.channel.id,
           channelName: this._lastVoiceTarget.channel.name,
         };
+      }
+
+      if (canKeepGoLive) {
+        await this._startTransitionCard(currentChannel, {
+          customMessage: "Reprise de la lecture en cours…",
+        }).catch(() => {});
       }
 
       this.state.channel = currentChannel;
@@ -764,6 +827,7 @@ export class StreamManager {
         : "");
 
     const cardPath = await renderIntermissionCardImage(this.config.stream.ffmpegPath, {
+      mode: "pause",
       title: channel?.name || "Lecture en pause",
       subtitle: channel?.group || "",
       nextUpTitle,
@@ -806,6 +870,9 @@ export class StreamManager {
         frameRate: 5,
         codecFallback: this.videoCodec,
         isLive: false,
+        reuseExistingStream: true,
+        shouldKeepStreamOnExit: () => Boolean(this._keepGoLiveOnNextAbort),
+        onBeforeAttach: () => this._stopTransitionCard({ keepGoLive: true }),
         onWebRtcConn: (conn) => this._instrumentWebRtcConn(conn),
       },
       abortController.signal
@@ -813,6 +880,108 @@ export class StreamManager {
       // Interruption volontaire lors de resume() ou stop()
     });
     this._activePlayPromise = playPromise;
+  }
+
+  /**
+   * Lance une carte de transition « Changement de flux » (5 FPS) sur le Go Live existant
+   * afin que les spectateurs ne soient JAMAIS déconnectés pendant le zapping / chargement / seek.
+   */
+  async _startTransitionCard(targetChannel, { customMessage = "" } = {}) {
+    if (!this._hasReusableGoLive()) return;
+    await this._stopTransitionCard({ keepGoLive: true });
+
+    const abortController = new AbortController();
+    const cardPath = await renderIntermissionCardImage(this.config.stream.ffmpegPath, {
+      mode: "transition",
+      title: targetChannel?.name || "Changement de flux…",
+      subtitle: targetChannel?.group || "",
+      nextUpTitle: this.queue[0]?.name || "",
+      customMessage,
+      width: this.quality.width,
+      height: this.quality.height,
+    });
+
+    if (abortController.signal.aborted || !this._hasReusableGoLive()) {
+      fs.promises.unlink(cardPath).catch(() => {});
+      return;
+    }
+
+    const args = buildIntermissionFfmpegArgs(cardPath, this.quality, {
+      ...this.config.stream,
+      videoCodec: this.videoCodec,
+    });
+    const proc = spawn(this.config.stream.ffmpegPath, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    proc.stderr?.resume();
+    proc.on("error", (err) => {
+      logger.debug(`Erreur FFmpeg Transition : ${err.message}`);
+    });
+
+    const playPromise = runSmoothGoLiveStream(
+      proc.stdout,
+      this.streamer,
+      {
+        width: this.quality.width,
+        height: this.quality.height,
+        frameRate: 5,
+        codecFallback: this.videoCodec,
+        isLive: false,
+        reuseExistingStream: true,
+        keepStreamOnExit: true,
+        onWebRtcConn: (conn) => this._instrumentWebRtcConn(conn),
+      },
+      abortController.signal
+    ).catch(() => {
+      // Interruption normale dès que le nouveau flux est prêt à s'attacher
+    });
+
+    this._transitionState = {
+      abortController,
+      proc,
+      outputStream: proc.stdout,
+      playPromise,
+      cardPath,
+    };
+  }
+
+  /**
+   * Coupe proprement la carte de transition (sans couper le Go Live si keepGoLive=true).
+   */
+  async _stopTransitionCard({ keepGoLive = true } = {}) {
+    const tr = this._transitionState;
+    if (!tr) return;
+    this._transitionState = null;
+
+    try {
+      tr.abortController?.abort();
+    } catch {
+      // ignore
+    }
+    try {
+      tr.outputStream?.destroy();
+    } catch {
+      // ignore
+    }
+    if (tr.proc) {
+      await this._terminateProcess(tr.proc);
+    }
+    if (tr.playPromise) {
+      await Promise.race([tr.playPromise.catch(() => {}), this._delay(400)]);
+    }
+    if (tr.cardPath) {
+      fs.promises.unlink(tr.cardPath).catch(() => {});
+    }
+    if (!keepGoLive) {
+      try {
+        if (typeof this.streamer.stopStream === "function") {
+          this.streamer.stopStream();
+        }
+      } catch {
+        // ignore
+      }
+    }
   }
 
   /**
@@ -1157,11 +1326,9 @@ export class StreamManager {
         positionSec: clamped,
       };
 
-      this._clearRetryTimer();
-      await this._stopStreamInternal({ keepPlayback: true });
-      this.state.playback = savedPlayback;
-      await this._delay(250);
-      await this._launchStreamPipeline(currentChannel);
+      await this._restartCurrentStreamWithTransition(currentChannel, savedPlayback, {
+        transitionMessage: "Déplacement dans la lecture…",
+      });
 
       return { positionSec: clamped, status: this.getStatus() };
     });
@@ -1176,7 +1343,10 @@ export class StreamManager {
         throw new Error("Aucun film ou épisode en cours de lecture.");
       }
 
-      const currentPos = this.state.playback.positionSec;
+      const currentPos = this._clampVodSeekSec(
+        this.state.playback.positionSec,
+        this.state.playback.durationSec
+      );
       const nextAudio =
         audioIndex !== undefined ? Math.max(0, Number(audioIndex) || 0) : this.state.playback.selectedAudioIndex;
       const nextSub =
@@ -1191,11 +1361,9 @@ export class StreamManager {
         selectedSubtitleIndex: nextSub,
       };
 
-      this._clearRetryTimer();
-      await this._stopStreamInternal({ keepPlayback: true });
-      this.state.playback = savedPlayback;
-      await this._delay(250);
-      await this._launchStreamPipeline(currentChannel);
+      await this._restartCurrentStreamWithTransition(currentChannel, savedPlayback, {
+        transitionMessage: "Changement de piste audio / sous-titres…",
+      });
 
       return { status: this.getStatus() };
     });
@@ -1216,17 +1384,17 @@ export class StreamManager {
       logger.info(`Volume audio réglé sur ${clean}%.`);
 
       let restarted = false;
-      if (this._hasActiveStream() && this.state.channel && this.voiceState.channelId) {
+      if (this._hasActiveStream() && this.state.status !== "paused" && this.state.channel && this.voiceState.channelId) {
         const currentChannel = this.state.channel;
         const savedPlayback = {
           ...this.state.playback,
-          seekOffsetSec: this.state.playback.isVod ? this.state.playback.positionSec : 0,
+          seekOffsetSec: this.state.playback.isVod
+            ? this._clampVodSeekSec(this.state.playback.positionSec, this.state.playback.durationSec)
+            : 0,
         };
-        this._clearRetryTimer();
-        await this._stopStreamInternal({ keepPlayback: true });
-        this.state.playback = savedPlayback;
-        await this._delay(250);
-        await this._launchStreamPipeline(currentChannel);
+        await this._restartCurrentStreamWithTransition(currentChannel, savedPlayback, {
+          transitionMessage: `Volume réglé sur ${clean}%…`,
+        });
         restarted = true;
       }
 
@@ -1275,17 +1443,17 @@ export class StreamManager {
         `Qualité mise à jour : ${preset.resolution} @ ${preset.fps} FPS (${preset.bitrateVideo}k)`
       );
 
-      if (this._hasActiveStream() && this.state.channel && this.voiceState.channelId) {
+      if (this._hasActiveStream() && this.state.status !== "paused" && this.state.channel && this.voiceState.channelId) {
         const currentChannel = this.state.channel;
         const savedPlayback = {
           ...this.state.playback,
-          seekOffsetSec: this.state.playback.isVod ? this.state.playback.positionSec : 0,
+          seekOffsetSec: this.state.playback.isVod
+            ? this._clampVodSeekSec(this.state.playback.positionSec, this.state.playback.durationSec)
+            : 0,
         };
-        this._clearRetryTimer();
-        await this._stopStreamInternal({ keepPlayback: true });
-        this.state.playback = savedPlayback;
-        await this._delay(250);
-        await this._launchStreamPipeline(currentChannel);
+        await this._restartCurrentStreamWithTransition(currentChannel, savedPlayback, {
+          transitionMessage: `Qualité : ${preset.resolution} @ ${preset.fps} FPS…`,
+        });
         return { quality: { ...this.quality }, restarted: true };
       }
 
@@ -1329,6 +1497,8 @@ export class StreamManager {
   async applyStreamSettings(opts = {}) {
     return this._withLock(async () => {
       let needsRestart = false;
+      let codecChanged = false;
+      let musicModeChanged = false;
 
       if (opts.resolution || opts.fps) {
         const res = String(opts.resolution || this.baseQuality.resolution).toLowerCase().trim();
@@ -1366,7 +1536,10 @@ export class StreamManager {
 
       if (opts.videoCodec && ["H264", "VP8"].includes(String(opts.videoCodec).toUpperCase())) {
         const c = String(opts.videoCodec).toUpperCase();
-        if (c !== this.videoCodec) needsRestart = true;
+        if (c !== this.videoCodec) {
+          needsRestart = true;
+          codecChanged = true;
+        }
         this.videoCodec = c;
       }
 
@@ -1435,6 +1608,7 @@ export class StreamManager {
           this.musicAudioOnly = opts.musicAudioOnly;
           if (this.state.channel && (this.state.channel.isMusic || this.state.channel.type === "music")) {
             needsRestart = true;
+            musicModeChanged = true;
           }
         }
       }
@@ -1468,18 +1642,58 @@ export class StreamManager {
       }
 
       let restarted = false;
-      if (needsRestart && this._hasActiveStream() && this.state.channel && this.voiceState.channelId) {
+      if (needsRestart && this.state.channel && this.voiceState.channelId) {
         const currentChannel = this.state.channel;
-        const savedPlayback = {
-          ...this.state.playback,
-          seekOffsetSec: this.state.playback.isVod ? this.state.playback.positionSec : 0,
-        };
-        this._clearRetryTimer();
-        await this._stopStreamInternal({ keepPlayback: true });
-        this.state.playback = savedPlayback;
-        await this._delay(250);
-        await this._launchStreamPipeline(currentChannel);
-        restarted = true;
+        const targetIsAudioOnly = this._isChannelAudioOnly(currentChannel);
+
+        if (this.state.status === "paused") {
+          // En pause sur une musique : ajuste proprement le mode Audio Vocal <-> Écran TV sans relancer la lecture !
+          if (musicModeChanged) {
+            const savedPlayback = { ...this.state.playback, paused: true };
+            const savedMsg = this.state.intermissionMessage || "";
+            if (targetIsAudioOnly) {
+              // Pause Vidéo (Entracte) -> Pause Audio-Uniquement (ferme le Go Live proprement)
+              await this._stopStreamInternal({ keepPlayback: true, keepGoLive: false, silent: true });
+              this.state.status = "paused";
+              this.state.channel = currentChannel;
+              this.state.audioOnly = true;
+              this.state.playback = savedPlayback;
+              this.state.intermissionActive = false;
+              this.state.intermissionMessage = "";
+            } else {
+              // Pause Audio-Uniquement -> Pause Vidéo (lance l'écran d'entracte si activé)
+              this.state.status = "paused";
+              this.state.channel = currentChannel;
+              this.state.audioOnly = false;
+              this.state.playback = savedPlayback;
+              this.state.intermissionMessage = savedMsg;
+              if (this.pauseIntermissionScreen && this.voiceState.channelId) {
+                try {
+                  await this._launchIntermissionPipeline(currentChannel, savedPlayback, savedMsg);
+                } catch (err) {
+                  logger.warn(`Carte d'entracte indisponible : ${err.message}`);
+                }
+              }
+            }
+            restarted = true;
+          }
+        } else if (this._hasActiveStream()) {
+          const savedPlayback = {
+            ...this.state.playback,
+            seekOffsetSec: this.state.playback.isVod
+              ? this._clampVodSeekSec(this.state.playback.positionSec, this.state.playback.durationSec)
+              : 0,
+          };
+          await this._restartCurrentStreamWithTransition(currentChannel, savedPlayback, {
+            forceRecreateGoLive: codecChanged || musicModeChanged,
+            transitionMessage: musicModeChanged
+              ? targetIsAudioOnly
+                ? "Passage en Audio vocal…"
+                : "Passage en Écran TV + Paroles…"
+              : "Application des paramètres…",
+          });
+          restarted = true;
+        }
       }
 
       this._emitStatus();
@@ -1497,7 +1711,9 @@ export class StreamManager {
     const voiceRtcState = voiceConn?.webRtcConn?.webRtcConn?.state?.() || "disconnected";
     const streamRtcState = streamConn?.webRtcConn?.webRtcConn?.state?.() || "inactive";
     const streamReady = Boolean(streamConn?.webRtcConn?.ready);
-    const daveReady = Boolean(streamConn?.daveReady);
+    const daveReady = this.state.audioOnly
+      ? Boolean(voiceConn?.daveReady)
+      : Boolean(streamConn?.daveReady);
 
     return {
       voiceRtcState,
@@ -1636,6 +1852,100 @@ export class StreamManager {
     });
   }
 
+  _isChannelAudioOnly(channel) {
+    return Boolean(channel && (channel.isMusic || channel.type === "music") && this.musicAudioOnly);
+  }
+
+  _hasReusableGoLive(desiredCodec = this.videoCodec) {
+    return Boolean(getReusableGoLiveConn(this.streamer, desiredCodec));
+  }
+
+  _clampVodSeekSec(positionSec, durationSec) {
+    const pos = Math.max(0, Math.floor(Number(positionSec) || 0));
+    const dur = Math.max(0, Math.floor(Number(durationSec) || 0));
+    if (dur > 5) return Math.min(pos, Math.max(0, dur - 3));
+    return pos;
+  }
+
+  /**
+   * Relance le média courant (seek, pistes, volume, qualité, bascule audio/vidéo)
+   * en conservant le Go Live ouvert avec une carte de transition chaque fois que possible.
+   */
+  async _restartCurrentStreamWithTransition(
+    currentChannel,
+    savedPlayback,
+    { forceRecreateGoLive = false, transitionMessage = "" } = {}
+  ) {
+    const targetIsAudioOnly = this._isChannelAudioOnly(currentChannel);
+    const wasAudioOnly = Boolean(this.state.audioOnly);
+    const hadGoLive = Boolean(this.streamer?.voiceConnection?.streamConnection);
+    const canKeepGoLive =
+      !forceRecreateGoLive && !targetIsAudioOnly && this._hasReusableGoLive();
+
+    this._clearRetryTimer();
+    await this._stopStreamInternal({
+      keepPlayback: true,
+      keepGoLive: canKeepGoLive,
+      silent: true,
+    });
+    this.state.playback = savedPlayback;
+
+    if (canKeepGoLive) {
+      await this._startTransitionCard(currentChannel, {
+        customMessage: transitionMessage || "Mise à jour du flux…",
+      }).catch((err) => {
+        logger.debug(`Carte de transition ignorée : ${err.message}`);
+      });
+    } else if (hadGoLive && targetIsAudioOnly) {
+      // Transition Go Live (vidéo) -> Audio vocal seul : laisse Discord clore STREAM_DELETE
+      await this._delay(350);
+    } else if (wasAudioOnly && !targetIsAudioOnly) {
+      // Transition Audio vocal seul -> Go Live (vidéo) : laisse speaking vocal se stabiliser
+      await this._delay(250);
+    } else {
+      await this._delay(200);
+    }
+
+    await this._launchStreamPipeline(currentChannel);
+  }
+
+  _shouldKeepGoLiveOnExit(channel) {
+    if (this._keepGoLiveOnNextAbort) return true;
+    if (!this.voiceState.channelId) return false;
+
+    if (this.state.playback.isVod) {
+      if (this.loopMode === "one" || this.loopMode === "all") {
+        return !this._isChannelAudioOnly(channel);
+      }
+      if (this.queue.length > 0) {
+        const nextQ = this.queue[0];
+        const nextIsAudioOnly = Boolean(
+          (nextQ?.type === "music" || nextQ?.type === "radio") && this.musicAudioOnly
+        );
+        if (!nextIsAudioOnly) return true;
+      }
+      const ctx = this.state.playback?.seriesContext;
+      if (
+        this.autoNextEpisode &&
+        ctx &&
+        Array.isArray(ctx.episodes) &&
+        (ctx.episodeIndex ?? 0) + 1 < ctx.episodes.length
+      ) {
+        return true;
+      }
+      if (this.autoNextYoutube && this.mediaProviders && channel?.type === "youtube" && channel?.id) {
+        return true;
+      }
+      if (this.autoMusicRadio && !this.musicAudioOnly && this.mediaProviders && channel?.type === "music") {
+        return true;
+      }
+      return false;
+    }
+
+    // Sur flux Live : maintient le Go Live ouvert si une reconnexion ou un fallback auto est prévu
+    return this.state.retryCount < this.config.stream.maxAutoRetries || this._fallbackQueue.length > 0;
+  }
+
   _hasActiveStream() {
     return Boolean(
       this._activeAbortController ||
@@ -1750,6 +2060,9 @@ export class StreamManager {
             frameRate: effectiveFps,
             codecFallback: this.videoCodec,
             isLive: !this.state.playback.isVod,
+            reuseExistingStream: true,
+            shouldKeepStreamOnExit: () => this._shouldKeepGoLiveOnExit(iptvChannel),
+            onBeforeAttach: () => this._stopTransitionCard({ keepGoLive: true }),
             onWebRtcConn: (conn) => this._instrumentWebRtcConn(conn),
             onKeyframe: (buf) => {
               this._lastKeyframeAnnexB = buf;
@@ -1788,22 +2101,55 @@ export class StreamManager {
    */
   async _playVoiceAudioOnly(inputStream, cancelSignal) {
     cancelSignal?.throwIfAborted();
-    const voiceConn = this.streamer?.voiceConnection;
+    let voiceConn = this.streamer?.voiceConnection;
     if (!voiceConn || !voiceConn.webRtcConn) {
       throw new Error("Le bot n'est pas connecté à un salon vocal.");
     }
 
-    // Coupe un éventuel ancien partage d'écran Go Live s'il était encore actif
+    // Coupe une éventuelle carte de transition ou un ancien Go Live avant d'envoyer sur le vocal
+    await this._stopTransitionCard({ keepGoLive: false });
     try {
       if (voiceConn.streamConnection && typeof this.streamer.stopStream === "function") {
         this.streamer.stopStream();
-        await this._delay(150);
+        await this._delay(250);
       }
     } catch {
       // ignore
     }
+    cancelSignal?.throwIfAborted();
 
-    const conn = voiceConn.webRtcConn;
+    // Attend que le canal WebRTC vocal soit "connected" ; si la connexion vocale idle a expiré
+    // pendant un long Go Live vidéo, on reconnecte proprement le salon vocal pour éviter tout silence !
+    let conn = voiceConn.webRtcConn;
+    if (typeof conn.ready === "boolean" && !conn.ready) {
+      const waitDeadline = Date.now() + 2500;
+      while (!conn.ready && Date.now() < waitDeadline) {
+        cancelSignal?.throwIfAborted();
+        await this._delay(50);
+      }
+      if (!conn.ready && this.voiceState.guildId && this.voiceState.channelId) {
+        logger.warn("Connexion WebRTC vocale inactive après Go Live : reconnexion vocale propre...");
+        try {
+          this.streamer.leaveVoice();
+        } catch {
+          // ignore
+        }
+        await this._delay(300);
+        cancelSignal?.throwIfAborted();
+        await this.streamer.joinVoice(this.voiceState.guildId, this.voiceState.channelId);
+        voiceConn = this.streamer?.voiceConnection;
+        if (!voiceConn?.webRtcConn) {
+          throw new Error("Impossible de rétablir la connexion vocale pour l'audio.");
+        }
+        conn = voiceConn.webRtcConn;
+        const reconnectDeadline = Date.now() + 4000;
+        while (typeof conn.ready === "boolean" && !conn.ready && Date.now() < reconnectDeadline) {
+          cancelSignal?.throwIfAborted();
+          await this._delay(50);
+        }
+      }
+    }
+
     this._instrumentWebRtcConn(conn);
     if (!conn._audioPacketizer) {
       conn.setPacketizer("H264");
@@ -1816,29 +2162,42 @@ export class StreamManager {
       // ignore
     }
 
-    // Attend brièvement que le canal WebRTC vocal soit "connected" pour ne pas perdre le début du morceau
-    if (typeof conn.ready === "boolean" && !conn.ready) {
-      const waitDeadline = Date.now() + 2000;
-      while (!conn.ready && Date.now() < waitDeadline) {
-        cancelSignal?.throwIfAborted();
-        await this._delay(50);
-      }
-    }
-
     // Tampon léger 256 Ko + SmoothMediaWritable compensé Windows (50.0 aFps stables, zéro micro-coupure)
     const bufferedAudioInput = new PassThrough({ highWaterMark: 256 * 1024 });
     inputStream.pipe(bufferedAudioInput);
+
+    const stopInput = () => {
+      try {
+        inputStream.unpipe(bufferedAudioInput);
+      } catch {
+        // ignore
+      }
+      try {
+        bufferedAudioInput.destroy();
+      } catch {
+        // ignore
+      }
+    };
+
+    // Débloque demux() immédiatement si l'utilisateur bascule ou stoppe pendant le démarrage FFmpeg
+    const onEarlyAbort = () => stopInput();
+    cancelSignal?.addEventListener("abort", onEarlyAbort, { once: true });
 
     let audio;
     try {
       ({ audio } = await demux(bufferedAudioInput, { format: "nut" }));
     } catch (err) {
-      try { inputStream.unpipe(bufferedAudioInput); bufferedAudioInput.destroy(); } catch {}
+      cancelSignal?.removeEventListener("abort", onEarlyAbort);
+      stopInput();
       throw err;
     }
-    cancelSignal?.throwIfAborted();
+    cancelSignal?.removeEventListener("abort", onEarlyAbort);
+    if (cancelSignal?.aborted) {
+      stopInput();
+      throw cancelSignal.reason || new Error("Aborted");
+    }
     if (!audio) {
-      try { inputStream.unpipe(bufferedAudioInput); bufferedAudioInput.destroy(); } catch {}
+      stopInput();
       throw new Error("Aucune piste audio trouvée dans le flux musical.");
     }
 
@@ -1861,12 +2220,7 @@ export class StreamManager {
         } catch {
           // ignore
         }
-        try {
-          inputStream.unpipe(bufferedAudioInput);
-          bufferedAudioInput.destroy();
-        } catch {
-          // ignore
-        }
+        stopInput();
         try {
           conn.mediaConnection.setSpeaking(false);
         } catch {
@@ -2095,19 +2449,22 @@ export class StreamManager {
 
       realPacer.setBitrate(minFloor);
 
+      // Ne modifie playoutDelay que sur la connexion Go Live (laisse la faible latence vocale 0..1 intacte)
+      const isStreamConn = rtc.mediaConnection?.constructor?.name === "StreamConnection";
       const bufMs = this.config.stream.viewerBufferMs ?? 150;
-      const minUnits = Math.round(bufMs / 10);
-      const maxUnits = Math.max(30, minUnits + 25);
-      for (const rtpCfg of [rtc._videoPacketizer?.rtpConfig, rtc._audioPacketizer?.rtpConfig]) {
-        if (rtpCfg) {
-          rtpCfg.playoutDelayMin = minUnits;
-          rtpCfg.playoutDelayMax = maxUnits;
+      if (isStreamConn) {
+        const minUnits = Math.round(bufMs / 10);
+        const maxUnits = Math.max(30, minUnits + 25);
+        for (const rtpCfg of [rtc._videoPacketizer?.rtpConfig, rtc._audioPacketizer?.rtpConfig]) {
+          if (rtpCfg) {
+            rtpCfg.playoutDelayMin = minUnits;
+            rtpCfg.playoutDelayMax = maxUnits;
+          }
         }
+        logger.info(
+          `PacingHandler WebRTC optimisé (${isWin ? "Windows timer-fix x12, min 60Mbps" : "Linux x2, min 10Mbps"}, tampon A/V=${bufMs}ms).`
+        );
       }
-
-      logger.info(
-        `PacingHandler WebRTC optimisé (${isWin ? "Windows timer-fix x12, min 60Mbps" : "Linux x2, min 10Mbps"}, tampon A/V=${bufMs}ms).`
-      );
     };
 
     const origSetPacketizer = rtc.setPacketizer.bind(rtc);
@@ -2287,7 +2644,13 @@ export class StreamManager {
           details: `"${frozenChannel.name}" figé -> bascule auto vers "${nextCandidate.name}"`,
           source: "auto",
         });
-        await this._cleanupActiveResources();
+        const keepGoLive = this._hasReusableGoLive();
+        await this._cleanupActiveResources({ keepGoLive });
+        if (keepGoLive) {
+          await this._startTransitionCard(nextCandidate, {
+            customMessage: "Bascule automatique sur une source de secours…",
+          }).catch(() => {});
+        }
         this.state.retryCount = 0;
         await this._launchStreamPipeline(nextCandidate);
         return;
@@ -2300,7 +2663,13 @@ export class StreamManager {
         details: `Reconnexion automatique de "${frozenChannel.name}" après gel vidéo`,
         source: "auto",
       });
-      await this._cleanupActiveResources();
+      const keepGoLive = this._hasReusableGoLive();
+      await this._cleanupActiveResources({ keepGoLive });
+      if (keepGoLive) {
+        await this._startTransitionCard(frozenChannel, {
+          customMessage: "Reconnexion automatique en cours…",
+        }).catch(() => {});
+      }
       await this._launchStreamPipeline(frozenChannel);
     }).catch((err) => {
       logger.error(`Échec récupération anti-freeze : ${err.message}`);
@@ -2345,7 +2714,13 @@ export class StreamManager {
         this._retryTimer = null;
         this._withLock(async () => {
           if (sessionId !== this._sessionId || !this.voiceState.channelId) return;
-          await this._cleanupActiveResources();
+          const keepGoLive = !this._isChannelAudioOnly(nextCandidate) && this._hasReusableGoLive();
+          await this._cleanupActiveResources({ keepGoLive });
+          if (keepGoLive) {
+            await this._startTransitionCard(nextCandidate, {
+              customMessage: "Bascule vers source de secours…",
+            }).catch(() => {});
+          }
           this.state.retryCount = 0;
           await this._launchStreamPipeline(nextCandidate);
         }).catch((err) => {
@@ -2371,9 +2746,18 @@ export class StreamManager {
         this._withLock(async () => {
           if (sessionId !== this._sessionId || !this.voiceState.channelId) return;
           if (this.state.playback.isVod) {
-            this.state.playback.seekOffsetSec = this.state.playback.positionSec;
+            this.state.playback.seekOffsetSec = this._clampVodSeekSec(
+              this.state.playback.positionSec,
+              this.state.playback.durationSec
+            );
           }
-          await this._cleanupActiveResources();
+          const keepGoLive = !this._isChannelAudioOnly(iptvChannel) && this._hasReusableGoLive();
+          await this._cleanupActiveResources({ keepGoLive });
+          if (keepGoLive) {
+            await this._startTransitionCard(iptvChannel, {
+              customMessage: `Reconnexion (${this.state.retryCount}/${maxRetries})…`,
+            }).catch(() => {});
+          }
           await this._launchStreamPipeline(iptvChannel);
         }).catch((err) => {
           logger.error(`Échec lors de la reconnexion automatique : ${err.message}`);
@@ -2383,7 +2767,7 @@ export class StreamManager {
       logger.error(
         `Abandon du stream "${iptvChannel.name}" après ${this.state.retryCount} reconnexion(s).`
       );
-      this._cleanupActiveResources().finally(() => {
+      this._cleanupActiveResources({ keepGoLive: false }).finally(() => {
         if (sessionId === this._sessionId) {
           this.state.status = "error";
           this._emitStatus();
@@ -2392,15 +2776,19 @@ export class StreamManager {
     }
   }
 
-  async _stopStreamInternal({ keepPlayback = false } = {}) {
+  async _stopStreamInternal({ keepPlayback = false, keepGoLive = false, silent = false } = {}) {
     this._sessionId += 1;
     this._clearTelemetryTimer();
-    this.state.status = "stopping";
-    await this._cleanupActiveResources();
+    if (!silent) {
+      this.state.status = "stopping";
+    }
+    await this._cleanupActiveResources({ keepGoLive });
 
-    this.state.status = "idle";
-    this.state.channel = null;
-    this.state.startedAt = null;
+    if (!silent) {
+      this.state.status = "idle";
+      this.state.channel = null;
+      this.state.startedAt = null;
+    }
     this.state.ffmpegPid = null;
     this.state.retryCount = 0;
     this.state.epgNow = null;
@@ -2440,7 +2828,9 @@ export class StreamManager {
         seriesContext: null,
       };
     }
-    this._emitStatus();
+    if (!silent) {
+      this._emitStatus();
+    }
   }
 
   _handleNaturalVodEnd(sessionId, finishedChannel) {
@@ -2644,44 +3034,54 @@ export class StreamManager {
     });
   }
 
-  async _cleanupActiveResources() {
-    if (this._activeAbortController) {
-      try {
-        this._activeAbortController.abort();
-      } catch {
-        // ignore
-      }
-      this._activeAbortController = null;
-    }
-
-    if (this._activeOutputStream) {
-      try {
-        this._activeOutputStream.destroy();
-      } catch {
-        // ignore
-      }
-      this._activeOutputStream = null;
-    }
-
-    const proc = this._activeFfmpegProcess;
-    this._activeFfmpegProcess = null;
-    this.state.ffmpegPid = null;
-
-    if (proc) {
-      await this._terminateProcess(proc);
-    }
+  async _cleanupActiveResources({ keepGoLive = false } = {}) {
+    this._keepGoLiveOnNextAbort = Boolean(keepGoLive);
 
     try {
-      if (typeof this.streamer.stopStream === "function") {
-        this.streamer.stopStream();
-      }
-    } catch {
-      // ignore
-    }
+      await this._stopTransitionCard({ keepGoLive });
 
-    if (this._activePlayPromise) {
-      await Promise.race([this._activePlayPromise.catch(() => {}), this._delay(1000)]);
-      this._activePlayPromise = null;
+      if (this._activeAbortController) {
+        try {
+          this._activeAbortController.abort();
+        } catch {
+          // ignore
+        }
+        this._activeAbortController = null;
+      }
+
+      if (this._activeOutputStream) {
+        try {
+          this._activeOutputStream.destroy();
+        } catch {
+          // ignore
+        }
+        this._activeOutputStream = null;
+      }
+
+      const proc = this._activeFfmpegProcess;
+      this._activeFfmpegProcess = null;
+      this.state.ffmpegPid = null;
+
+      if (proc) {
+        await this._terminateProcess(proc);
+      }
+
+      if (!keepGoLive) {
+        try {
+          if (typeof this.streamer.stopStream === "function") {
+            this.streamer.stopStream();
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      if (this._activePlayPromise) {
+        await Promise.race([this._activePlayPromise.catch(() => {}), this._delay(1000)]);
+        this._activePlayPromise = null;
+      }
+    } finally {
+      this._keepGoLiveOnNextAbort = false;
     }
   }
 
