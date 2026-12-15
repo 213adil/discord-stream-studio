@@ -774,6 +774,113 @@ export class MusicProviderMixin {
 
 
   /**
+   * Recherche et résout la meilleure piste SoundCloud NON-DRM correspondant à un titre.
+   * Écarte les pistes SoundCloud Go+ DRM, extraits 30s et variantes non demandées (sped up, remix, live...).
+   */
+  async _resolveSoundCloudNonDrm(artist, title, { expectedDurationSec = 0, skipIds = [] } = {}) {
+    const norm = (s) =>
+      String(s || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+
+    const cleanArtist = String(artist || "").trim();
+    const cleanTitle = String(title || "").trim();
+    const searchQuery = [cleanArtist, cleanTitle].filter(Boolean).join(" ").trim() || cleanTitle;
+    if (!searchQuery) {
+      throw new Error("Titre musical vide pour la recherche SoundCloud.");
+    }
+
+    const data = await runYtDlpPlaylistJson(`scsearch10:${searchQuery}`, { timeoutMs: 18000 });
+    const entries = Array.isArray(data?.entries) ? data.entries : [];
+    const skipSet = new Set(skipIds.map((x) => String(x || "")).filter(Boolean));
+
+    const reqNorm = norm(`${cleanArtist} ${cleanTitle}`);
+    const titleWords = norm(cleanTitle)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 2);
+    const artistWords = norm(cleanArtist)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 2);
+    const unwantedTags = [
+      "sped up",
+      "speed up",
+      "slowed",
+      "reverb",
+      "nightcore",
+      "remix",
+      "8d",
+      "instrumental",
+      "karaoke",
+      "cover",
+      "live",
+      "concert",
+      "teaser",
+      "extrait",
+      "mashup",
+    ];
+
+    const ranked = entries
+      .filter((e) => e && (e.webpage_url || e.url) && !skipSet.has(String(e.id || "")))
+      .map((e) => {
+        const candTitle = norm(`${e.title || ""} ${e.uploader || e.channel || ""}`);
+        const dur = Math.floor(Number(e.duration) || 0);
+        let score = 0;
+
+        // Écarte fortement les extraits 30s Go+ si le titre complet dure > 60s
+        if (dur > 0 && dur <= 35 && expectedDurationSec > 60) {
+          score -= 100;
+        }
+        // Bonus de durée proche du titre Spotify/Deezer
+        if (expectedDurationSec > 0 && dur > 0) {
+          const diff = Math.abs(dur - expectedDurationSec);
+          if (diff <= 5) score += 45;
+          else if (diff <= 15) score += 28;
+          else if (diff <= 35) score += 10;
+          else if (diff > 90) score -= 20;
+        }
+
+        for (const w of titleWords) {
+          if (candTitle.includes(w)) score += 12;
+        }
+        for (const w of artistWords) {
+          if (candTitle.includes(w)) score += 8;
+        }
+
+        // Pénalise les variantes non demandées (sped up, remix, live, slowed...)
+        for (const tag of unwantedTags) {
+          if (candTitle.includes(tag) && !reqNorm.includes(tag)) {
+            score -= 35;
+          }
+        }
+
+        return { entry: e, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    let lastErr = null;
+    for (const { entry } of ranked.slice(0, 6)) {
+      const candUrl = entry.webpage_url || entry.url;
+      try {
+        const info = await runYtDlpJson(candUrl, {
+          format: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+          cookiesTxt: "",
+          timeoutMs: 16000,
+        });
+        const stream = extractStreamUrlsFromInfo(info);
+        if (stream.audioUrl || stream.videoUrl) {
+          return info;
+        }
+      } catch (err) {
+        lastErr = err;
+        logger.debug(`Candidat SoundCloud ignoré (${entry.id || candUrl}) : ${err.message}`);
+      }
+    }
+
+    throw lastErr || new Error(`Aucune version lisible sans DRM trouvée sur SoundCloud pour "${searchQuery}".`);
+  }
+
+  /**
    * Résout un titre musical (Spotify, Deezer, YT Music ou SoundCloud) en flux audio + pochette + paroles synchronisées !
    */
   async resolveMusicPlayable(track, { fetchLyrics = true } = {}) {
@@ -781,32 +888,82 @@ export class MusicProviderMixin {
     const provider = track.provider || "ytmusic";
     const cleanTitle = String(track.title || "Musique").trim();
     const cleanArtist = String(track.artist || "").trim();
+    const expectedDur = Math.floor(Number(track.durationSec) || 0);
+    const isSoundCloudTrack = provider === "soundcloud" || Boolean(track.url && /soundcloud\.com\//i.test(track.url));
 
-    let target;
-    let useYtCookies = true;
-    if (provider === "soundcloud" || (track.url && /soundcloud\.com\//i.test(track.url))) {
-      target = track.url || `scsearch1:${cleanArtist} ${cleanTitle}`.trim();
-      useYtCookies = false;
-    } else if (track.videoId && /^[a-zA-Z0-9_-]{11}$/.test(track.videoId)) {
-      target = `https://music.youtube.com/watch?v=${track.videoId}`;
-    } else if (track.url && /youtube\.com\/watch|youtu\.be\//i.test(track.url)) {
-      target = track.url;
-    } else {
-      const searchStr = `${cleanArtist} - ${cleanTitle} audio`.trim();
-      const ytFound = await this.searchYouTube(searchStr).catch(() => ({ videos: [] }));
-      const foundId = ytFound?.videos?.[0]?.id;
-      target =
-        foundId && /^[a-zA-Z0-9_-]{11}$/.test(foundId)
-          ? `https://www.youtube.com/watch?v=${foundId}`
-          : `ytsearch1:${searchStr}`;
-    }
+    const resolveAudioInfo = async () => {
+      if (isSoundCloudTrack) {
+        if (track.url) {
+          try {
+            return await runYtDlpJson(track.url, {
+              format: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+              cookiesTxt: "",
+              timeoutMs: 20000,
+            });
+          } catch (scErr) {
+            if (/drm|protected|preview|go\+/i.test(String(scErr?.message || ""))) {
+              logger.warn(`Piste SoundCloud DRM (${track.id || track.url}) → recherche d'une version sans DRM...`);
+              return await this._resolveSoundCloudNonDrm(cleanArtist, cleanTitle, {
+                expectedDurationSec: expectedDur,
+                skipIds: [track.id],
+              });
+            }
+            throw scErr;
+          }
+        }
+        return await this._resolveSoundCloudNonDrm(cleanArtist, cleanTitle, {
+          expectedDurationSec: expectedDur,
+        });
+      }
+
+      // Si YouTube a récemment bloqué cette IP (anti-bot datacenter), bascule directement sur SoundCloud (10 min)
+      const ytCookiesSig = String(accounts.youtubeCookies || "").length;
+      if (
+        this._ytMusicBlockedUntil &&
+        Date.now() < this._ytMusicBlockedUntil &&
+        this._ytMusicBlockedCookiesSig === ytCookiesSig
+      ) {
+        return await this._resolveSoundCloudNonDrm(cleanArtist, cleanTitle, {
+          expectedDurationSec: expectedDur,
+        });
+      }
+
+      let target;
+      if (track.videoId && /^[a-zA-Z0-9_-]{11}$/.test(track.videoId)) {
+        target = `https://music.youtube.com/watch?v=${track.videoId}`;
+      } else if (track.url && /youtube\.com\/watch|youtu\.be\//i.test(track.url)) {
+        target = track.url;
+      } else {
+        const searchStr = `${cleanArtist} - ${cleanTitle} audio`.trim();
+        const ytFound = await this.searchYouTube(searchStr).catch(() => ({ videos: [] }));
+        const foundId = ytFound?.videos?.[0]?.id;
+        target =
+          foundId && /^[a-zA-Z0-9_-]{11}$/.test(foundId)
+            ? `https://www.youtube.com/watch?v=${foundId}`
+            : `ytsearch1:${searchStr}`;
+      }
+
+      try {
+        return await runYtDlpJson(target, {
+          format: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+          cookiesTxt: accounts.youtubeCookies || "",
+          timeoutMs: 25000,
+        });
+      } catch (ytErr) {
+        const msg = String(ytErr?.message || "");
+        if (/sign in to confirm|not a bot|403|forbidden|requested format/i.test(msg)) {
+          this._ytMusicBlockedUntil = Date.now() + 10 * 60_000;
+          this._ytMusicBlockedCookiesSig = ytCookiesSig;
+        }
+        logger.warn(`YouTube indisponible pour "${cleanArtist} - ${cleanTitle}" (${msg}) → fallback SoundCloud...`);
+        return await this._resolveSoundCloudNonDrm(cleanArtist, cleanTitle, {
+          expectedDurationSec: expectedDur,
+        });
+      }
+    };
 
     const [ytInfo, coverPath, lrcEntries] = await Promise.all([
-      runYtDlpJson(target, {
-        format: "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
-        cookiesTxt: useYtCookies ? accounts.youtubeCookies || "" : "",
-        timeoutMs: 25000,
-      }),
+      resolveAudioInfo(),
       this.downloadCoverArt(track.cover, track.id || cleanTitle),
       fetchLyrics ? this.fetchSyncedLyrics(track) : Promise.resolve([]),
     ]);
