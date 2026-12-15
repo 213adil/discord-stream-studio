@@ -200,7 +200,8 @@ export class SmoothMediaWritable extends Writable {
         } else if (
           this._gateStream.firstIdrPtsMs !== undefined &&
           this._pts === undefined &&
-          framePtsMs < this._gateStream.firstIdrPtsMs - 40
+          framePtsMs < this._gateStream.firstIdrPtsMs - 40 &&
+          this._gateStream.firstIdrPtsMs - framePtsMs <= 1500
         ) {
           callback();
           return;
@@ -244,21 +245,31 @@ export class SmoothMediaWritable extends Writable {
         }
       }
 
-      if (remainingMs < -this._majorStallThresholdMs) {
-        // Dérive extrême (> 1.2s de retard accumulé) : ré-ancre proprement l'horloge partagée
+      if (remainingMs < -650) {
+        // Retard cumulé important (> 650ms) : ré-ancre proprement l'horloge partagée
+        // au lieu d'accélérer brusquement l'image et le son (zéro effet mini-accélération)
         this._clock.reanchor(nowAfterSend, framePtsMs + frametime);
         this._consecutiveFastFrames = 0;
         remainingMs = frametime;
       }
 
       if (remainingMs <= 0) {
-        // Légèrement en retard (ex. overshoot 15.6ms Windows ou micro-creux IPTV 150-300ms) :
-        // on laisse passer jusqu'à 2 frames sans sleep pour compenser le quantum Windows exact,
-        // puis on cadence le rattrapage (~1.25x) avec 1 tick court pour ne JAMAIS envoyer de rafale 60+ fps.
-        this._consecutiveFastFrames += 1;
-        if (this._consecutiveFastFrames > 2 && remainingMs < -frametime) {
-          this._consecutiveFastFrames = 0;
-          await delay(1);
+        if (IS_WIN) {
+          // Sous Windows (timer OS 15.6ms) : laisse passer jusqu'à 2 frames sans sleep pour
+          // absorber le quantum, puis cadence le rattrapage avec 1 tick OS (~15.6ms).
+          this._consecutiveFastFrames += 1;
+          if (this._consecutiveFastFrames > 2 && remainingMs < -frametime) {
+            this._consecutiveFastFrames = 0;
+            await delay(1);
+          }
+        } else {
+          // Sous Linux (timer précis 1ms) : plafonne strictement le rattrapage à ~1.15x
+          // pour éviter toute rafale / mini-accélération audible ou visible (ex. 68 fps / 57 aFps).
+          this._consecutiveFastFrames += 1;
+          if (this._consecutiveFastFrames > 1) {
+            const pacedCatchupMs = Math.max(1, Math.floor(frametime * 0.85));
+            await delay(pacedCatchupMs);
+          }
         }
       } else {
         this._consecutiveFastFrames = 0;

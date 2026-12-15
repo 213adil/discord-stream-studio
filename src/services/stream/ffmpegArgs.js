@@ -266,7 +266,8 @@ export function buildFfmpegArgs(iptvChannel, quality, streamConfig, iptvConfig, 
     (iptvChannel.type === "youtube" && !iptvChannel.isLive) ||
     Boolean(playbackOpts.forceVod);
   const gopSize = fps * 2; // Keyframe IDR toutes les 2s (divise par 2 la fréquence des pics IDR)
-  const vbvBufSize = Math.max(800, Math.round(bitrateVideo * 0.25)); // VBV WebRTC (x264/VP8/VAAPI/QSV/AMF)
+  const vbvBufSize = Math.max(800, Math.round(bitrateVideo * 0.25)); // VBV WebRTC (VP8/VAAPI/QSV/AMF)
+  const x264VbvBufSize = Math.min(950, Math.max(500, Math.round(bitrateVideo * 0.15))); // VBV CBR strict libx264 (plafonne les pics IDR < 80 Ko)
   const nvencVbvBufSize = Math.min(850, Math.max(450, Math.round(bitrateVideo * 0.14))); // VBV strict NVENC (30/50/60fps) : plafonne les pics IDR < 70 Ko
 
   const seekSec = Math.max(0, Math.floor(Number(playbackOpts.seekSec) || 0));
@@ -391,6 +392,9 @@ export function buildFfmpegArgs(iptvChannel, quality, streamConfig, iptvConfig, 
   if (overlayFilters.length > 0) {
     videoFilterChain.push(...overlayFilters);
   }
+  // Aligne le PTS vidéo de départ sur 0 (identique à first_pts=0,asetpts=N/SR/TB côté audio) :
+  // évite toute coupure son au démarrage ou décalage A/V sur Twitch/HLS/IPTV.
+  videoFilterChain.push("setpts=PTS-STARTPTS");
 
   const useBitmapSubOverlay = Boolean(
     subtitleTrack && subtitleTrack.isBitmap && Number.isInteger(subtitleTrack.index)
@@ -454,8 +458,8 @@ export function buildFfmpegArgs(iptvChannel, quality, streamConfig, iptvConfig, 
       "-c:v", "libx264", "-preset", x264Preset, "-profile:v", "main", "-pix_fmt", "yuv420p",
       "-bf", "0", "-forced-idr", "1", "-g", String(gopSize), "-keyint_min", String(gopSize),
       "-sc_threshold", "0", "-force_key_frames", "expr:gte(t,n_forced*2)",
-      "-b:v", `${bitrateVideo}k`, "-maxrate", `${bitrateVideo}k`, "-bufsize", `${vbvBufSize}k`,
-      "-x264-params", "sliced-threads=0:rc-lookahead=4:bframes=0:scenecut=0:ipratio=1.05:aq-mode=1:aq-strength=0.8:vbv-init=0.5"
+      "-b:v", `${bitrateVideo}k`, "-maxrate", `${bitrateVideo}k`, "-bufsize", `${x264VbvBufSize}k`,
+      "-x264-params", "sliced-threads=0:rc-lookahead=0:bframes=0:scenecut=0:ipratio=1.02:nal-hrd=cbr:force-cfr=1:aq-mode=1:aq-strength=0.7:vbv-init=0.5"
     );
   }
 

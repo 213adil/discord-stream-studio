@@ -2436,8 +2436,8 @@ export class StreamManager {
 
       const realPacer = rtc._videoPacer;
       const isWin = process.platform === "win32";
-      const factor = isWin ? 12 : 2;
-      const minFloor = isWin ? 60_000_000 : 10_000_000;
+      const factor = isWin ? 12 : 6;
+      const minFloor = isWin ? 60_000_000 : 40_000_000;
 
       rtc._videoPacer = {
         __patched: true,
@@ -2462,7 +2462,7 @@ export class StreamManager {
           }
         }
         logger.info(
-          `PacingHandler WebRTC optimisé (${isWin ? "Windows timer-fix x12, min 60Mbps" : "Linux x2, min 10Mbps"}, tampon A/V=${bufMs}ms).`
+          `PacingHandler WebRTC optimisé (${isWin ? "Windows timer-fix x12, min 60Mbps" : "Linux x6, min 40Mbps"}, tampon A/V=${bufMs}ms).`
         );
       }
     };
