@@ -114,6 +114,30 @@ async function bootstrap() {
     });
   });
 
+  // Synchronise les voice_states initiaux reçus dans READY_SUPPLEMENTAL
+  // (non géré nativement par discord.js-selfbot-v13 : sinon les membres déjà en vocal au démarrage sont invisibles)
+  client.on("raw", (packet) => {
+    if (packet?.t !== "READY_SUPPLEMENTAL" || !Array.isArray(packet?.d?.guilds)) return;
+    let synced = 0;
+    for (const gData of packet.d.guilds) {
+      const guild = client.guilds.cache.get(gData?.id);
+      if (!guild || !Array.isArray(gData.voice_states)) continue;
+      for (const vs of gData.voice_states) {
+        if (!vs?.user_id) continue;
+        try {
+          guild.voiceStates._add({ ...vs, guild_id: guild.id });
+          synced += 1;
+        } catch {
+          // ignore état vocal incomplet
+        }
+      }
+    }
+    if (synced > 0) {
+      logger.info(`READY_SUPPLEMENTAL : ${synced} état(s) vocal(aux) initial(aux) synchronisé(s).`);
+      webPanel.notifyVoiceUpdate().catch(() => {});
+    }
+  });
+
   // Synchronise en temps réel la détection de salon vocal + Auto-Stop salon vide + arrêt si expulsé
   client.on("voiceStateUpdate", (oldState, newState) => {
     automationService.onVoiceStateUpdate();

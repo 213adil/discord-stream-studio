@@ -133,6 +133,10 @@ export async function runYtDlpJson(target, options = {}) {
   const args = [
     "--no-warnings",
     "--no-check-certificates",
+    "--js-runtimes",
+    "node",
+    "--remote-components",
+    "ejs:github",
     "--dump-single-json",
     "--skip-download",
     "-f",
@@ -276,6 +280,10 @@ export async function runYtDlpPlaylistJson(playlistUrl, { cookiesTxt = "", limit
   const args = [
     "--no-warnings",
     "--no-check-certificates",
+    "--js-runtimes",
+    "node",
+    "--remote-components",
+    "ejs:github",
     "--flat-playlist",
     "--dump-single-json",
     "--playlist-end",
