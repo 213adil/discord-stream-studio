@@ -28,6 +28,8 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
   const referer = channel.headers?.["Referer"] || "";
   const cookieHeader = channel.headers?.["Cookie"] || "";
   const isHttp = /^https?:\/\//i.test(channel.url);
+  const isHlsUrl = /\.m3u8(\?|$)|\/manifest\//i.test(String(channel.url || ""));
+  const useAudioFilterSeek = seekSec > 0 && !channel.isLive && isHlsUrl;
   const inputReadrate = channel.isLive ? "1" : "1.05";
 
   const inputArgs = [
@@ -42,8 +44,10 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
   ];
 
   // Input 0 : flux audio
-  if (seekSec > 0 && !channel.isLive) inputArgs.push("-ss", String(seekSec));
-  if (!channel.isLive) inputArgs.push("-readrate", inputReadrate);
+  // Sur HLS fMP4 (.m3u8, ex: SoundCloud), -ss avant -i fait sortir 0 frame à FFmpeg 6.x :
+  // on utilise atrim=start=<sec> côté filtre audio (sans -readrate sur l'input 0 pour un seek <1s).
+  if (seekSec > 0 && !channel.isLive && !useAudioFilterSeek) inputArgs.push("-ss", String(seekSec));
+  if (!channel.isLive && !useAudioFilterSeek) inputArgs.push("-readrate", inputReadrate);
   if (isHttp) {
     inputArgs.push(
       "-user_agent",
@@ -134,6 +138,7 @@ export function buildMusicVisualFfmpegArgs(channel, quality, streamConfig, iptvC
   }
 
   const audioFilters = [];
+  if (useAudioFilterSeek) audioFilters.push(`atrim=start=${seekSec},asetpts=PTS-STARTPTS`);
   if (volumePercent !== 100) audioFilters.push(`volume=${(volumePercent / 100).toFixed(2)}`);
   audioFilters.push("aresample=async=1000:min_hard_comp=0.100000:first_pts=0,asetpts=N/SR/TB");
 
@@ -164,6 +169,8 @@ export function buildMusicAudioOnlyFfmpegArgs(channel, streamConfig, iptvConfig,
   const referer = channel.headers?.["Referer"] || "";
   const cookieHeader = channel.headers?.["Cookie"] || "";
   const isHttp = /^https?:\/\//i.test(channel.url);
+  const isHlsUrl = /\.m3u8(\?|$)|\/manifest\//i.test(String(channel.url || ""));
+  const useAudioFilterSeek = seekSec > 0 && !channel.isLive && isHlsUrl;
 
   const inputArgs = [
     "-hide_banner",
@@ -176,8 +183,8 @@ export function buildMusicAudioOnlyFfmpegArgs(channel, streamConfig, iptvConfig,
     "512",
   ];
 
-  if (seekSec > 0 && !channel.isLive) inputArgs.push("-ss", String(seekSec));
-  if (!channel.isLive) inputArgs.push("-readrate", "1.05");
+  if (seekSec > 0 && !channel.isLive && !useAudioFilterSeek) inputArgs.push("-ss", String(seekSec));
+  if (!channel.isLive && !useAudioFilterSeek) inputArgs.push("-readrate", "1.05");
   if (isHttp) {
     inputArgs.push(
       "-user_agent",
@@ -204,6 +211,7 @@ export function buildMusicAudioOnlyFfmpegArgs(channel, streamConfig, iptvConfig,
   inputArgs.push("-i", channel.url);
 
   const audioFilters = [];
+  if (useAudioFilterSeek) audioFilters.push(`atrim=start=${seekSec},asetpts=PTS-STARTPTS`);
   if (volumePercent !== 100) audioFilters.push(`volume=${(volumePercent / 100).toFixed(2)}`);
   audioFilters.push("aresample=async=1000:min_hard_comp=0.100000:first_pts=0,asetpts=N/SR/TB");
 

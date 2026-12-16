@@ -103,6 +103,31 @@ describe("FFmpeg args & drawtext", () => {
     assert.ok(args.includes("libopus"), "Codec audio Opus attendu");
   });
 
+  it("utilise atrim (sans -ss pré-input) lors d'un seek sur un flux musical HLS (.m3u8 SoundCloud)", () => {
+    const scTrack = {
+      name: "Tayc — Le miel",
+      type: "music",
+      isMusic: true,
+      url: "https://playback.media-streaming.soundcloud.cloud/abc/aac_96k/playlist.m3u8?expires=123",
+      headers: {},
+    };
+    for (const audioOnly of [true, false]) {
+      const args = buildFfmpegArgs(scTrack, DEFAULT_QUALITY, DEFAULT_STREAM_CONFIG, DEFAULT_IPTV_CONFIG, {
+        audioOnly,
+        seekSec: 53,
+        volumePercent: 40,
+      });
+      assert.equal(
+        args.includes("-ss"),
+        false,
+        `Pas de -ss pré-input sur HLS musique (audioOnly=${audioOnly})`
+      );
+      const afIdx = args.indexOf("-af");
+      assert.notEqual(afIdx, -1);
+      assert.match(args[afIdx + 1], /^atrim=start=53,asetpts=PTS-STARTPTS,volume=0\.40,/);
+    }
+  });
+
   it("construit les overlays drawbox + drawtext lorsque logoMask et screenText sont actifs", () => {
     const filters = buildOverlayFilters(
       1920,
